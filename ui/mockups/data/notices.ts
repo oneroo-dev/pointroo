@@ -24,6 +24,17 @@ export const autoRunNotices: AutoRunNoticeSample[] = [
   { project: 'Shellroo', exitCode: 0 },
 ]
 
+/** A recording that could not wake its project's Claude session: the project and why. */
+export interface WakeFailedNoticeSample {
+  project: string
+  reason: 'no-session' | 'too-old'
+}
+
+export const wakeFailedNotices: WakeFailedNoticeSample[] = [
+  { project: 'Tinkeroo', reason: 'no-session' },
+  { project: 'Shellroo', reason: 'too-old' },
+]
+
 /** A question notice, from questions.list: the text may run to two lines, up to three choices. */
 export interface QuestionNoticeSample {
   project: string

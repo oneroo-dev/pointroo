@@ -84,7 +84,7 @@ function openLogShown(): void {
 }
 
 function onDismiss(shown: Notice): void {
-  if (shown.kind === 'done' || shown.kind === 'autoRun') void store.markNoticesSeen([shown.id])
+  if (shown.kind === 'done' || shown.kind === 'autoRun' || shown.kind === 'wakeFailed') void store.markNoticesSeen([shown.id])
 }
 
 function dismissShown(): void {
@@ -144,6 +144,13 @@ function onKey(event: KeyboardEvent): void {
   }
   if (shown.kind === 'autoRun') {
     if (key === 'enter') onOpenLog(shown)
+    else if (key === 'escape') onDismiss(shown)
+    else return
+    event.preventDefault()
+    return
+  }
+  if (shown.kind === 'wakeFailed') {
+    if (key === 'enter') onOpen(shown.itemId)
     else if (key === 'escape') onDismiss(shown)
     else return
     event.preventDefault()

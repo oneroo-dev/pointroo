@@ -24,10 +24,12 @@ import {
   sentSeconds,
   sentView,
   sizeToReport,
+  wakeFailedNoticeBody,
+  wakeFailedNoticeTitle,
 } from './floatModel'
 import { floatRouteFrom } from './floatRoute'
 import { createStore } from './store'
-import type { AutoRunNotice, DoneNotice, Notice, OpenPicker, QuestionNotice, RouteSent } from './types'
+import type { AutoRunNotice, DoneNotice, Notice, OpenPicker, QuestionNotice, RouteSent, WakeFailedNotice } from './types'
 
 beforeEach(() => {
   vi.useFakeTimers()
@@ -186,6 +188,30 @@ describe('auto run notice', () => {
   it('it_names_the_project_from_the_display_name', () => {
     expect(noticeProject(autoRunNotice)).toBe('Tinkeroo')
     expect(noticeProject({ ...autoRunNotice, project: '' })).toBe('An agent')
+  })
+})
+
+describe('wake failed notice', () => {
+  const wakeFailedNotice: WakeFailedNotice = {
+    kind: 'wakeFailed',
+    id: 'wake:item-1',
+    itemId: 'item-1',
+    project: 'Tinkeroo',
+    reason: 'no-session',
+    at: '2026-11-30T09:00:00Z',
+  }
+
+  it('it_titles_the_card_with_the_project_name', () => {
+    expect(wakeFailedNoticeTitle(wakeFailedNotice)).toBe('Could not wake Tinkeroo')
+    expect(wakeFailedNoticeTitle({ ...wakeFailedNotice, project: '' })).toBe('Could not wake An agent')
+  })
+
+  it('it_says_no_session_is_open_and_the_item_waits', () => {
+    expect(wakeFailedNoticeBody(wakeFailedNotice)).toBe('No Claude session is open. The item waits.')
+  })
+
+  it('it_says_which_claude_code_version_is_needed_when_too_old', () => {
+    expect(wakeFailedNoticeBody({ ...wakeFailedNotice, reason: 'too-old' })).toBe('Needs Claude Code 2.1.224 or newer.')
   })
 })
 

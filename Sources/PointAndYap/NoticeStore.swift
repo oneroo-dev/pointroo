@@ -51,11 +51,14 @@ enum Notices {
     }
 
     /// The ids of every notice, like "done:<item id>", "question:<question id>" and "autorun:<folder>:<endedAt>", sorted.
-    /// `autoRunIds` are the ids of the auto runs that ended; the ones in `seen` are left out.
-    static func identifiers(items: [Item], questions: [Question], seen: Set<String>, autoRunIds: [String] = []) -> [String] {
+    /// `autoRunIds` are the ids of the auto runs that ended and `wakeFailedIds` the ids ("wake:<folder>") of recordings whose session
+    /// could not be woken; the ones in `seen` are left out.
+    static func identifiers(items: [Item], questions: [Question], seen: Set<String>, autoRunIds: [String] = [],
+                            wakeFailedIds: [String] = []) -> [String] {
         let done = items.filter { isUnseenDone($0, seen: seen) }.map { "done:\($0.id)" }
         let asked = questions.map { "question:\($0.id)" }
         let ended = autoRunIds.filter { !seen.contains($0) }
-        return (done + asked + ended).sorted()
+        let failed = wakeFailedIds.filter { !seen.contains($0) }
+        return (done + asked + ended + failed).sorted()
     }
 }

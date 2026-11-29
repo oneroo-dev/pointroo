@@ -104,10 +104,13 @@ import Foundation
 ///                   cropURL? (first crop), afterURL?, at?}. Question: the Question keys plus kind: "question". Auto run ended (not yet seen):
 ///                   {kind: "autoRun", id ("autorun:<folder>:<endedAt epoch seconds>"), project (the name), folder, endedAt (ISO date),
 ///                   exitCode (0 = clean, -1 = could not start), cost? (dollars, only when the run reported one)}.
+///                   Wake failed (not yet seen; a recording from the last 24 hours whose Claude session could not be woken and that still has an
+///                   open item): {kind: "wakeFailed", id ("wake:<recording folder>"), itemId (the first open item), project (the name),
+///                   reason ("no-session" or "too-old"), at (ISO date of the wake)}.
 ///                   error bad_params when limit is not a whole number from 1 to 50
-///   notices.seen    params {ids: [string]}   marks done items and ended auto runs as seen (the newest 500 are kept). Other ids are ignored;
-///                   questions leave the list when answered or snoozed.
-///                   result {seen: number of ids that were done items or auto runs}   error bad_params (ids is not a list of text), not_available (could not save)
+///   notices.seen    params {ids: [string]}   marks done items, ended auto runs and failed wakes as seen (the newest 500 are kept). Other ids are
+///                   ignored; questions leave the list when answered or snoozed.
+///                   result {seen: number of ids that were done items, auto runs or failed wakes}   error bad_params (ids is not a list of text), not_available (could not save)
 ///   session.get     params {session: string}   the id of a recording (an item's `session`)
 ///                   result {session, started: ISO date, duration: seconds, said: [{text, start, end}] (every spoken word, seconds from the start),
 ///                   points: [{at: seconds from the start, x, y, app?, window?, url?, element?}] (element is a short text like AXButton "Save"),
@@ -312,6 +315,7 @@ final class WebBridge {
     private let loadQuestions: (Date) -> [Question]
     private let noticeStore: NoticeStore
     private let autoRunNotices: AutoRunNotices
+    private let wakeFailedRoot: URL
     private let followUpStore: FollowUpStore
     private let stopAutoRun: (String) -> Bool
     private let readAutoRunLog: (Int) -> [String]
@@ -397,6 +401,7 @@ final class WebBridge {
          loadQuestions: @escaping (Date) -> [Question] = { Questions.pending(now: $0) },
          noticeStore: NoticeStore = NoticeStore(),
          autoRunNotices: AutoRunNotices = AutoRunNotices(),
+         wakeFailedRoot: URL = Paths.root,
          followUpStore: FollowUpStore = FollowUpStore(),
          stopAutoRun: @escaping (String) -> Bool = { AutoStart.shared.stop(project: $0) },
          readAutoRunLog: @escaping (Int) -> [String] = { AutoStart.readLog(lines: $0) },
@@ -427,6 +432,7 @@ final class WebBridge {
         self.loadQuestions = loadQuestions
         self.noticeStore = noticeStore
         self.autoRunNotices = autoRunNotices
+        self.wakeFailedRoot = wakeFailedRoot
         self.followUpStore = followUpStore
         self.stopAutoRun = stopAutoRun
         self.readAutoRunLog = readAutoRunLog
@@ -866,6 +872,9 @@ final class WebBridge {
         for ended in autoRunNotices.entries() where !seen.contains(ended.id) {
             entries.append((ended.endedAt, ended.noticeDictionary))
         }
+        for failed in WakeFailedNotices.list(root: wakeFailedRoot, now: now()) where !seen.contains(failed.id) {
+            entries.append((failed.at, failed.noticeDictionary))
+        }
         let newest = entries.enumerated().sorted { first, second in
             first.element.date != second.element.date ? first.element.date > second.element.date : first.offset < second.offset
         }.prefix(limit)
@@ -881,7 +890,8 @@ final class WebBridge {
         }
         let done = Set(loadItems().filter { $0.status == "done" }.map(\.id))
         let ended = Set(autoRunNotices.entries().map(\.id))
-        let known = ids.filter { done.contains($0) || ended.contains($0) }
+        let failedWakes = Set(WakeFailedNotices.list(root: wakeFailedRoot, now: now()).map(\.id))
+        let known = ids.filter { done.contains($0) || ended.contains($0) || failedWakes.contains($0) }
         guard noticeStore.markSeen(known) else { throw Failure(code: "not_available", message: "Could not save the seen notices.") }
         return ["seen": known.count]
     }

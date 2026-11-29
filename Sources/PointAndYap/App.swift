@@ -92,7 +92,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
         // A new recording wakes the Claude session that owns its project; the send runs off the main thread.
         Router.onRouteWritten = { info, directory in
-            DispatchQueue.global(qos: .utility).async { SessionWake.wakeForRoute(info, directory: directory) }
+            DispatchQueue.global(qos: .utility).async {
+                // A wake that found no session (or an old Claude Code) also shows a card, when the kit panels are in use.
+                if SessionWake.wakeForRoute(info, directory: directory) != nil { WakeFailedNotices.announce(directory: directory) }
+            }
         }
         state.onHint = { [weak self] hint in self?.showHint(hint) }
         MCPListener.startAtLaunch(toast: { [weak self] in self?.state.toast = $0 },
@@ -382,6 +385,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         AutoRunNotices.presentsCard = { entry in
             guard FloatingChoice.useKitNow else { return }
             surfaces.showAutoRunCard(id: entry.id)
+        }
+        WakeFailedNotices.presentsCard = { entry in
+            guard FloatingChoice.useKitNow else { return }
+            surfaces.showWakeFailedCard(id: entry.id)
         }
         ProjectPicker.makeKitPanel = { _ in FloatingChoice.useKitNow ? surfaces.showPicker() : nil }
         DoneBanner.shared.presentsOutside = { _ in

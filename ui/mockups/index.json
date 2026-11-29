@@ -66,6 +66,7 @@
     "FloatNoticeDoneLive",
     "FloatNoticeQuestionLive",
     "FloatNoticeAutoRunLive",
+    "FloatNoticeWakeFailedLive",
     "MenuBarMenu",
     "HowItWorks"
   ],
@@ -134,6 +135,7 @@
     "FloatNoticeDoneLive": "Real panel: notice, done",
     "FloatNoticeQuestionLive": "Real panel: notice, question",
     "FloatNoticeAutoRunLive": "Real panel: notice, auto run ended",
+    "FloatNoticeWakeFailedLive": "Real panel: notice, wake failed",
     "MenuBarMenu": "Menu bar menu",
     "HowItWorks": "How it works"
   }

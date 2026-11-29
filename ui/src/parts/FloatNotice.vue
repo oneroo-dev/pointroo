@@ -3,11 +3,13 @@
 // then "Done in Project", the agent's note (two lines at most), Reply and Open. The keys Enter, R and Esc still work (FloatApp).
 // `autoRun` is an auto run that ended: the title (with an error mark when it failed), the cost in one muted line (left out when
 // there is none) and Open log.
+// `wakeFailed` is a recording that could not wake its project's Claude session: title with a warn mark, one muted line (the
+// reason) and Open item.
 // `question` shows the text (two lines at most), up to three choices with the keys 1 to 3, and Later (L).
 import { RooButton, RooIconButton } from '@roo/kit/controls'
 import { RooChip, RooIcon, RooKbd, RooStateMark } from '@roo/kit'
 import FloatingSurface from './FloatingSurface.vue'
-import { autoRunNoticeCost, autoRunNoticeTitle, doneNoticeNote, noticeChoices, noticeProject } from '../floatModel'
+import { autoRunNoticeCost, autoRunNoticeTitle, doneNoticeNote, noticeChoices, noticeProject, wakeFailedNoticeBody, wakeFailedNoticeTitle } from '../floatModel'
 import type { Notice } from '../types'
 
 defineProps<{ notice: Notice }>()
@@ -52,6 +54,17 @@ const emit = defineEmits<{ open: [itemId: string]; sayMore: [itemId: string]; op
     <p v-if="autoRunNoticeCost(notice) !== ''" class="notice-cost notice-line">{{ autoRunNoticeCost(notice) }}</p>
     <div class="notice-actions notice-buttons">
       <RooButton variant="secondary" size="sm" @click="emit('openLog', notice.folder)">Open log</RooButton>
+    </div>
+  </FloatingSurface>
+
+  <FloatingSurface v-else-if="notice.kind === 'wakeFailed'" class="notice" role="status" :aria-label="wakeFailedNoticeTitle(notice)">
+    <header class="notice-head notice-line">
+      <h2 class="notice-title"><RooStateMark state="warn" :label="wakeFailedNoticeTitle(notice)" /></h2>
+      <RooIconButton icon="x" variant="ghost" size="xxs" label="Dismiss" tooltip="Dismiss" shortcut="Escape" @click="emit('dismiss')" />
+    </header>
+    <p class="notice-cost notice-line">{{ wakeFailedNoticeBody(notice) }}</p>
+    <div class="notice-actions notice-buttons">
+      <RooButton variant="secondary" size="sm" @click="emit('open', notice.itemId)">Open item</RooButton>
     </div>
   </FloatingSurface>
 

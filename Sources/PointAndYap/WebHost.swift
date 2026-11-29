@@ -156,7 +156,8 @@ final class WebHost {
             // second would redraw every SwiftUI view that watches it, even when nothing changed.
             let status = AppStatus.readNow()
             let noticeIds = Notices.identifiers(items: items, questions: questions, seen: Set(NoticeStore().seenIds()),
-                                                autoRunIds: AutoRunNotices().entries().map(\.id))
+                                                autoRunIds: AutoRunNotices().entries().map(\.id),
+                                                wakeFailedIds: WakeFailedNotices.list().map(\.id))
             let setup = SetupStatus.read()
             await self?.finishRead(items: items, questions: questions, status: status, noticeIds: noticeIds, setup: setup)
         }

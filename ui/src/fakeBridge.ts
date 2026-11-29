@@ -291,7 +291,7 @@ export function createFakeBridge(): Bridge {
         return notice
       })
     const questionNotices = questions.map((question): QuestionNotice => ({ ...question, kind: 'question' }))
-    const when = (notice: Notice): number => (notice.kind === 'question' ? notice.asked * 1000 : notice.kind === 'autoRun' ? Date.parse(notice.endedAt) : Date.parse(notice.at ?? ''))
+    const when = (notice: Notice): number => (notice.kind === 'question' ? notice.asked * 1000 : notice.kind === 'autoRun' ? Date.parse(notice.endedAt) : notice.kind === 'wakeFailed' ? Date.parse(notice.at) : Date.parse(notice.at ?? ''))
     return [...doneNotices, ...questionNotices].sort((first, second) => (when(second) || 0) - (when(first) || 0))
   }
 
