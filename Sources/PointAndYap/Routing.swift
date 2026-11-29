@@ -191,11 +191,12 @@ enum Projects {
             projects.append(Project(name: project.name, path: project.path, aliases: project.aliases))
             index = projects.count - 1
         }
-        let urls = events.points.compactMap(\.url).filter { url in
+        let learnable = events.points.filter { !Router.isClaudeApp($0) }
+        let urls = learnable.compactMap(\.url).filter { url in
             !(Router.hostAndPort(url).map { Router.isClaudeAppHost($0) } ?? false)
         }
         if urls.isEmpty {
-            if let title = events.points.compactMap(\.window).first(where: { !$0.isEmpty && !Router.isClaudeAppWindow($0) }),
+            if let title = learnable.compactMap(\.window).first(where: { !$0.isEmpty && !Router.isClaudeAppWindow($0) }),
                !projects[index!].titles.contains(title) { projects[index!].titles.append(title) }
         } else {
             for host in urls.compactMap({ Router.hostAndPort($0) }) where Router.isDevelopmentHost(host) {
@@ -311,11 +312,26 @@ enum Router {
     static func screenProject(_ points: [PointEvent], _ projects: [Project]) -> Project? {
         var votes: [Int: Int] = [:]
         for point in points {
-            for (index, project) in projects.enumerated() where matches(point, project) { votes[index, default: 0] += 1 }
+            var matched = projects.indices.filter { matches(point, projects[$0]) }
+            if let url = point.url, let folder = fileURLPath(url) {
+                // A file inside nested project folders votes only for the deepest folder.
+                let containing = matched.filter { canonical(folder).hasPrefix(canonical(projects[$0].path) + "/") }
+                if containing.count > 1, let deepest = containing.max(by: { canonical(projects[$0].path).count < canonical(projects[$1].path).count }) {
+                    matched.removeAll { containing.contains($0) && $0 != deepest }
+                }
+            }
+            for index in matched { votes[index, default: 0] += 1 }
         }
         guard let best = votes.values.max(), votes.values.filter({ $0 == best }).count == 1,
               let winner = votes.first(where: { $0.value == best })?.key else { return nil }
         return projects[winner]
+    }
+
+    /// True when the point was made in the Claude desktop app (bundle id, or the app name "Claude" when there is no bundle id).
+    /// Its window title belongs to a claude.ai page, so it says nothing about the project.
+    static func isClaudeApp(_ point: PointEvent) -> Bool {
+        if let bundleID = point.bundleID, !bundleID.isEmpty { return bundleID == "com.anthropic.claudefordesktop" }
+        return point.app == "Claude"
     }
 
     static func matches(_ point: PointEvent, _ project: Project) -> Bool {
@@ -328,7 +344,7 @@ enum Router {
                 if containsWords(tokens(bare), nameTokens) { return true }
             }
         }
-        if let window = point.window, !window.isEmpty, !isClaudeAppWindow(window) {
+        if let window = point.window, !window.isEmpty, !isClaudeAppWindow(window), !isClaudeApp(point) {
             if containsWords(tokens(window), nameTokens) { return true }
             let lowered = window.lowercased()
             if project.titles.contains(where: { !$0.isEmpty && lowered.contains($0.lowercased()) }) { return true }
@@ -453,7 +469,7 @@ enum Router {
     /// pointed window titles or hosts, the one with the most points. A tie gives nil.
     static func relatedProject(_ points: [PointEvent], _ projects: [Project]) -> Project? {
         var votes: [Int: Int] = [:]
-        for point in points {
+        for point in points where !isClaudeApp(point) {
             var texts: [String] = []
             if let window = point.window, !window.isEmpty, !isClaudeAppWindow(window) { texts.append(compact(window)) }
             if let url = point.url, let host = hostAndPort(url), !isClaudeAppHost(host) {
