@@ -11,6 +11,19 @@ export const doneNotice: DoneNoticeSample = {
   note: 'Moved Delete to the left of the row and made it red.',
 }
 
+/** An auto run that ended: the project, the exit code (not 0 = error) and the cost when the run gave one. */
+export interface AutoRunNoticeSample {
+  project: string
+  exitCode: number
+  cost?: number
+}
+
+export const autoRunNotices: AutoRunNoticeSample[] = [
+  { project: 'Tinkeroo', exitCode: 0, cost: 0.42 },
+  { project: 'Tinkeroo', exitCode: 1, cost: 0.08 },
+  { project: 'Shellroo', exitCode: 0 },
+]
+
 /** A question notice, from questions.list: the text may run to two lines, up to three choices. */
 export interface QuestionNoticeSample {
   project: string

@@ -1,16 +1,18 @@
 <script setup lang="ts">
 // A notice card, 340 wide (the D4 frame D4NoticeDone). `done` is a notice from notices.list: the two pictures first (Before, Now),
 // then "Done in Project", the agent's note (two lines at most), Reply and Open. The keys Enter, R and Esc still work (FloatApp).
+// `autoRun` is an auto run that ended: the title (with an error mark when it failed), the cost in one muted line (left out when
+// there is none) and Open log.
 // `question` shows the text (two lines at most), up to three choices with the keys 1 to 3, and Later (L).
 import { RooButton, RooIconButton } from '@roo/kit/controls'
 import { RooChip, RooIcon, RooKbd, RooStateMark } from '@roo/kit'
 import FloatingSurface from './FloatingSurface.vue'
-import { doneNoticeNote, noticeChoices, noticeProject } from '../floatModel'
+import { autoRunNoticeCost, autoRunNoticeTitle, doneNoticeNote, noticeChoices, noticeProject } from '../floatModel'
 import type { Notice } from '../types'
 
 defineProps<{ notice: Notice }>()
 
-const emit = defineEmits<{ open: [itemId: string]; sayMore: [itemId: string]; dismiss: []; answer: [text: string]; later: [] }>()
+const emit = defineEmits<{ open: [itemId: string]; sayMore: [itemId: string]; openLog: [folder: string]; dismiss: []; answer: [text: string]; later: [] }>()
 </script>
 
 <template>
@@ -39,6 +41,17 @@ const emit = defineEmits<{ open: [itemId: string]; sayMore: [itemId: string]; di
     <div class="notice-actions notice-buttons">
       <RooButton variant="ghost" size="sm" @click="emit('sayMore', notice.id)">Reply</RooButton>
       <RooButton variant="secondary" size="sm" @click="emit('open', notice.id)">Open</RooButton>
+    </div>
+  </FloatingSurface>
+
+  <FloatingSurface v-else-if="notice.kind === 'autoRun'" class="notice" role="status" :aria-label="autoRunNoticeTitle(notice)">
+    <header class="notice-head notice-line">
+      <h2 class="notice-title"><RooStateMark :state="notice.exitCode === 0 ? 'ok' : 'err'" :label="autoRunNoticeTitle(notice)" /></h2>
+      <RooIconButton icon="x" variant="ghost" size="xxs" label="Dismiss" tooltip="Dismiss" shortcut="Escape" @click="emit('dismiss')" />
+    </header>
+    <p v-if="autoRunNoticeCost(notice) !== ''" class="notice-cost notice-line">{{ autoRunNoticeCost(notice) }}</p>
+    <div class="notice-actions notice-buttons">
+      <RooButton variant="secondary" size="sm" @click="emit('openLog', notice.folder)">Open log</RooButton>
     </div>
   </FloatingSurface>
 
@@ -108,6 +121,13 @@ const emit = defineEmits<{ open: [itemId: string]; sayMore: [itemId: string]; di
   -webkit-line-clamp: 2;
   font-size: var(--roo-p-size-13);
   line-height: 1.4;
+}
+
+.notice-cost {
+  margin: 0;
+  font-size: var(--roo-p-size-13);
+  color: var(--roo-muted);
+  white-space: nowrap;
 }
 
 .notice-buttons {

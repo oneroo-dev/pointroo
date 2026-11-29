@@ -418,6 +418,7 @@ export function createStore(bridge: Bridge, options: StoreOptions = {}) {
         setupLoaded.value = true
       }),
       bridge.on('hint.show', showHint),
+      bridge.on('autolog.show', () => void showAutoRunLog()),
       ...listenToFloatingEvents(),
     ]
     void refresh()
@@ -789,6 +790,13 @@ export function createStore(bridge: Bridge, options: StoreOptions = {}) {
     }
   }
 
+  /** The app asked for the log (autolog.show): open Settings, then read the log into its panel, as the Show log button does. */
+  async function showAutoRunLog(): Promise<void> {
+    closeSearch()
+    await openSettings()
+    await loadAutoRunLog()
+  }
+
   /** Hide on the log panel: the lines are forgotten, so the next Show log reads them fresh. */
   function hideAutoRunLog(): void {
     autoRunLog.value = undefined
@@ -951,6 +959,7 @@ export function createStore(bridge: Bridge, options: StoreOptions = {}) {
     autoRunLog,
     autoRunLogLoading,
     loadAutoRunLog,
+    showAutoRunLog,
     hideAutoRunLog,
     select,
     selectProjectNumber,

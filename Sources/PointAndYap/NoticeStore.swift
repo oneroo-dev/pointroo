@@ -50,10 +50,12 @@ enum Notices {
         return !seen.contains(item.id)
     }
 
-    /// The ids of every notice, like "done:<item id>" and "question:<question id>", sorted.
-    static func identifiers(items: [Item], questions: [Question], seen: Set<String>) -> [String] {
+    /// The ids of every notice, like "done:<item id>", "question:<question id>" and "autorun:<folder>:<endedAt>", sorted.
+    /// `autoRunIds` are the ids of the auto runs that ended; the ones in `seen` are left out.
+    static func identifiers(items: [Item], questions: [Question], seen: Set<String>, autoRunIds: [String] = []) -> [String] {
         let done = items.filter { isUnseenDone($0, seen: seen) }.map { "done:\($0.id)" }
         let asked = questions.map { "question:\($0.id)" }
-        return (done + asked).sorted()
+        let ended = autoRunIds.filter { !seen.contains($0) }
+        return (done + asked + ended).sorted()
     }
 }

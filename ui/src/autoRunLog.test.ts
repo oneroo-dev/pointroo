@@ -56,6 +56,22 @@ describe('the auto-start log', () => {
     expect(store.autoRunLog).toBeUndefined()
   })
 
+  it('it_opens_settings_and_loads_the_log_on_the_autolog_show_event', async () => {
+    const fake = createFakeBridge()
+    const callSpy = vi.spyOn(fake, 'call')
+    const store = createStore(fake)
+    const stop = store.start()
+    await vi.advanceTimersByTimeAsync(500)
+    expect(store.view).toBe('queue')
+    expect(store.autoRunLog).toBeUndefined()
+    ;(globalThis as unknown as { pointrooDev: { showLog(): void } }).pointrooDev.showLog()
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(store.view).toBe('settings')
+    expect(callSpy).toHaveBeenCalledWith('autoRuns.log', { lines: 50 })
+    expect(store.autoRunLog?.length).toBe(3)
+    stop()
+  })
+
   it('it_shows_the_usual_toast_and_stays_closed_when_the_read_fails', async () => {
     const fake = createFakeBridge()
     const failingBridge: Bridge = {

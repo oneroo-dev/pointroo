@@ -12,7 +12,7 @@ import FloatPicker from './parts/FloatPicker.vue'
 import FloatPill from './parts/FloatPill.vue'
 import FloatSent from './parts/FloatSent.vue'
 import { createStore } from './store'
-import type { Notice, QuestionNotice } from './types'
+import type { AutoRunNotice, Notice, QuestionNotice } from './types'
 
 const props = defineProps<{ route: FloatRoute }>()
 
@@ -73,8 +73,18 @@ async function onSayMore(itemId: string): Promise<void> {
   await store.markNoticesSeen([itemId])
 }
 
+function onOpenLog(shown: AutoRunNotice): void {
+  postFloatMessage({ kind: 'openLog', folder: shown.folder })
+  void store.markNoticesSeen([shown.id])
+}
+
+function openLogShown(): void {
+  const shown = notice.value
+  if (shown?.kind === 'autoRun') onOpenLog(shown)
+}
+
 function onDismiss(shown: Notice): void {
-  if (shown.kind === 'done') void store.markNoticesSeen([shown.id])
+  if (shown.kind === 'done' || shown.kind === 'autoRun') void store.markNoticesSeen([shown.id])
 }
 
 function dismissShown(): void {
@@ -132,6 +142,13 @@ function onKey(event: KeyboardEvent): void {
     event.preventDefault()
     return
   }
+  if (shown.kind === 'autoRun') {
+    if (key === 'enter') onOpenLog(shown)
+    else if (key === 'escape') onDismiss(shown)
+    else return
+    event.preventDefault()
+    return
+  }
   const choice = /^[1-3]$/.test(key) ? shown.choices[Number(key) - 1] : undefined
   if (choice !== undefined) void onAnswer(shown, choice)
   else if (key === 'l' || key === 'escape') void onLater(shown)
@@ -181,6 +198,7 @@ onBeforeUnmount(() => {
           v-if="notice !== undefined"
           :notice="notice"
           @open="onOpen"
+          @open-log="openLogShown"
           @say-more="onSayMore"
           @dismiss="dismissShown"
           @answer="answerShown"

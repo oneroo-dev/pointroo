@@ -235,6 +235,8 @@ final class AutoStartTests: XCTestCase {
         var scheduled: [(seconds: TimeInterval, work: @Sendable () -> Void)] = []
         var logs: [String] = []
         var changeCount = 0
+        /// The entries the end hook was given (nothing is saved to a file here).
+        var ended: [AutoRunNotices.Entry] = []
         /// One entry per started run, in order: how many times its stopper was asked to terminate and to kill.
         var terminateCounts: [Int] = []
         var killCounts: [Int] = []
@@ -258,7 +260,9 @@ final class AutoStartTests: XCTestCase {
             now: { self.clock },
             log: { self.logs.append($0) },
             onChange: { self.changeCount += 1 },
-            folderExists: { _ in self.folderExists })
+            folderExists: { _ in self.folderExists },
+            projectName: { URL(fileURLWithPath: $0).lastPathComponent },
+            onEnded: { self.ended.append($0) })
 
         /// Lets the waiting time pass and runs what was scheduled.
         func letTimePass(_ seconds: TimeInterval = 20) {

@@ -9,6 +9,8 @@ vi.hoisted(() => {
 
 import { createFakeBridge } from './fakeBridge'
 import {
+  autoRunNoticeCost,
+  autoRunNoticeTitle,
   currentNotice,
   doneNoticeNote,
   elapsedText,
@@ -25,7 +27,7 @@ import {
 } from './floatModel'
 import { floatRouteFrom } from './floatRoute'
 import { createStore } from './store'
-import type { DoneNotice, Notice, OpenPicker, QuestionNotice, RouteSent } from './types'
+import type { AutoRunNotice, DoneNotice, Notice, OpenPicker, QuestionNotice, RouteSent } from './types'
 
 beforeEach(() => {
   vi.useFakeTimers()
@@ -151,6 +153,39 @@ describe('notice card', () => {
     expect(doneNoticeNote(doneNotice)).toBe('Moved Delete.')
     const { note: _note, ...withoutNote } = doneNotice
     expect(doneNoticeNote(withoutNote)).toBe('Finished.')
+  })
+})
+
+describe('auto run notice', () => {
+  const autoRunNotice: AutoRunNotice = {
+    kind: 'autoRun',
+    id: 'autorun:/Users/me/Workspace/tinkeroo:2026-11-30T09:00:00Z',
+    project: 'Tinkeroo',
+    folder: '/Users/me/Workspace/tinkeroo',
+    endedAt: '2026-11-30T09:00:00Z',
+    exitCode: 0,
+    cost: 0.4,
+  }
+
+  it('it_titles_a_clean_end_and_shows_the_cost_with_two_decimals', () => {
+    expect(autoRunNoticeTitle(autoRunNotice)).toBe('Auto run in Tinkeroo ended')
+    expect(autoRunNoticeCost(autoRunNotice)).toBe('$0.40')
+    expect(autoRunNoticeCost({ ...autoRunNotice, cost: 12 })).toBe('$12.00')
+  })
+
+  it('it_says_with_an_error_when_the_exit_code_is_not_zero', () => {
+    expect(autoRunNoticeTitle({ ...autoRunNotice, exitCode: 1 })).toBe('Auto run in Tinkeroo ended with an error')
+    expect(autoRunNoticeTitle({ ...autoRunNotice, exitCode: -1 })).toBe('Auto run in Tinkeroo ended with an error')
+  })
+
+  it('it_leaves_the_cost_empty_when_there_is_none', () => {
+    const { cost: _cost, ...withoutCost } = autoRunNotice
+    expect(autoRunNoticeCost(withoutCost)).toBe('')
+  })
+
+  it('it_names_the_project_from_the_display_name', () => {
+    expect(noticeProject(autoRunNotice)).toBe('Tinkeroo')
+    expect(noticeProject({ ...autoRunNotice, project: '' })).toBe('An agent')
   })
 })
 

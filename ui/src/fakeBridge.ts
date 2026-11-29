@@ -43,6 +43,7 @@ declare global {
       focusItem(id: string): void
       sent(data: RouteSent): void
       hint(data: BridgeHint): void
+      showLog(): void
     }
   }
 }
@@ -290,7 +291,7 @@ export function createFakeBridge(): Bridge {
         return notice
       })
     const questionNotices = questions.map((question): QuestionNotice => ({ ...question, kind: 'question' }))
-    const when = (notice: Notice): number => (notice.kind === 'question' ? notice.asked * 1000 : Date.parse(notice.at ?? ''))
+    const when = (notice: Notice): number => (notice.kind === 'question' ? notice.asked * 1000 : notice.kind === 'autoRun' ? Date.parse(notice.endedAt) : Date.parse(notice.at ?? ''))
     return [...doneNotices, ...questionNotices].sort((first, second) => (when(second) || 0) - (when(first) || 0))
   }
 
@@ -547,6 +548,7 @@ export function createFakeBridge(): Bridge {
     focusItem: (id) => emit('item.focus', { id }),
     sent: (data) => emit('route.sent', data),
     hint: (data) => emit('hint.show', data),
+    showLog: () => emit('autolog.show', {}),
   }
 
   return {

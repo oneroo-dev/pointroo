@@ -19,6 +19,7 @@ final class WebHost {
     private var pageReady = false
     private var pendingFocus = PendingFocus()
     private var pendingHints: [Hint] = []
+    private var pendingAutoRunLog = false
 
     /// The folder inside the app that holds the built screens (Contents/Resources/ui).
     static var bundleFolder: URL? { Bundle.main.resourceURL?.appendingPathComponent("ui", isDirectory: true) }
@@ -61,6 +62,18 @@ final class WebHost {
         if let id = pendingFocus.pageBecameReady() { send(PendingFocus.event(id: id)) }
         for hint in pendingHints { send(Self.hintEvent(hint)) }
         pendingHints = []
+        if pendingAutoRunLog {
+            pendingAutoRunLog = false
+            send(Self.autoRunLogEvent)
+        }
+    }
+
+    /// The autolog.show event: the page opens Settings and shows the auto-start log.
+    nonisolated static var autoRunLogEvent: WebEvents.Event { (name: "autolog.show", data: [String: Any]()) }
+
+    /// Asks the page to show the auto-start log (event autolog.show). If the page has not loaded yet, it waits and goes out after the load.
+    func showAutoRunLog() {
+        if pageReady { send(Self.autoRunLogEvent) } else { pendingAutoRunLog = true }
     }
 
     /// The hint.show event for a hint.
@@ -142,7 +155,8 @@ final class WebHost {
             // Read the permissions directly, not through state.refreshAccess(): setting AppState's published values every
             // second would redraw every SwiftUI view that watches it, even when nothing changed.
             let status = AppStatus.readNow()
-            let noticeIds = Notices.identifiers(items: items, questions: questions, seen: Set(NoticeStore().seenIds()))
+            let noticeIds = Notices.identifiers(items: items, questions: questions, seen: Set(NoticeStore().seenIds()),
+                                                autoRunIds: AutoRunNotices().entries().map(\.id))
             let setup = SetupStatus.read()
             await self?.finishRead(items: items, questions: questions, status: status, noticeIds: noticeIds, setup: setup)
         }

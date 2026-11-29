@@ -17,7 +17,7 @@ import Foundation
 ///   questions.changed  {count}                     the set of unanswered agent questions changed
 ///   recording.changed  {phase, pointCount}         phase is "idle", "recording", "processing" or "picking" (the project picker is open)
 ///   picker.changed     {open, session?}            the project picker opened or closed (session is the recording it asks about)
-///   notices.changed    {count}                     the set of notices (unseen agent-done items and pending questions) changed
+///   notices.changed    {count}                     the set of notices (unseen agent-done items, pending questions and unseen ended auto runs) changed
 ///   route.sent         {session, project, projectName, how, ids}   a recording the app sent by itself (how is "said", "screen", "followup"
 ///                      or "only"; never "picked"). project is the folder, projectName its name, ids the item ids of the recording (for
 ///                      items.unroute). Sent once per recording; recordings that were already routed when the events started send nothing.
@@ -31,6 +31,9 @@ import Foundation
 ///   hint.show          {message, tone, actionLabel?, action?}   a short message for the page's toast (tone is "ok", "muted" or "warn").
 ///                      action is a setup.action id the button runs (the speech Retry). Sent to the kit main window's page by the app
 ///                      (WebHost.showHint), not by the timer; if the page has not loaded yet it is sent right after the load.
+///   autolog.show       {}                          "Open log" on an ended auto run card: the main window page opens Settings and shows the
+///                      auto-start log (it then reads autoRuns.log). Sent to the kit main window's page by the app (WebHost.showAutoRunLog),
+///                      not by the timer; if the page has not loaded yet it is sent right after the load.
 ///
 /// Error codes: bad_request (not valid JSON, or no method), unknown_method, bad_params, not_found, not_available, refused,
 /// busy (a recording call that does not fit the phase now).
@@ -98,11 +101,13 @@ import Foundation
 ///   notices.list    params {limit?: whole number 1...50, default 20}
 ///                   result {notices: [Notice]}   newest first: done items an agent finished that the user has not seen (never by "you" or
 ///                   "user"), mixed with the pending questions. Done: {kind: "done", id (the item id), agent, project?, projectName?, note?,
-///                   cropURL? (first crop), afterURL?, at?}. Question: the Question keys plus kind: "question".
+///                   cropURL? (first crop), afterURL?, at?}. Question: the Question keys plus kind: "question". Auto run ended (not yet seen):
+///                   {kind: "autoRun", id ("autorun:<folder>:<endedAt epoch seconds>"), project (the name), folder, endedAt (ISO date),
+///                   exitCode (0 = clean, -1 = could not start), cost? (dollars, only when the run reported one)}.
 ///                   error bad_params when limit is not a whole number from 1 to 50
-///   notices.seen    params {ids: [string]}   marks done items as seen (the newest 500 are kept). Ids that are not done items are ignored;
+///   notices.seen    params {ids: [string]}   marks done items and ended auto runs as seen (the newest 500 are kept). Other ids are ignored;
 ///                   questions leave the list when answered or snoozed.
-///                   result {seen: number of ids that were done items}   error bad_params (ids is not a list of text), not_available (could not save)
+///                   result {seen: number of ids that were done items or auto runs}   error bad_params (ids is not a list of text), not_available (could not save)
 ///   session.get     params {session: string}   the id of a recording (an item's `session`)
 ///                   result {session, started: ISO date, duration: seconds, said: [{text, start, end}] (every spoken word, seconds from the start),
 ///                   points: [{at: seconds from the start, x, y, app?, window?, url?, element?}] (element is a short text like AXButton "Save"),
@@ -306,6 +311,7 @@ final class WebBridge {
     private let now: () -> Date
     private let loadQuestions: (Date) -> [Question]
     private let noticeStore: NoticeStore
+    private let autoRunNotices: AutoRunNotices
     private let followUpStore: FollowUpStore
     private let stopAutoRun: (String) -> Bool
     private let readAutoRunLog: (Int) -> [String]
@@ -362,7 +368,7 @@ final class WebBridge {
     /// `changeRoute` serves route.change: it gets the recording's session id and opens the picker (nil means not_available).
     /// `useAnotherPort` serves server.useAnotherPort and `checkUpdates` serves app.checkUpdates; when one is nil, its method answers not_available.
     /// `now` is the clock for the question snooze (tests set it).
-    /// `loadQuestions` (given `now`) gives the pending questions for notices.list; `noticeStore` is where notices.seen keeps the seen ids.
+    /// `loadQuestions` (given `now`) gives the pending questions for notices.list; `noticeStore` is where notices.seen keeps the seen ids; `autoRunNotices` is where the ended auto runs are read.
     /// `followUpStore` is where recording.start keeps a follow-up request (recording.cancel removes it).
     /// `stopAutoRun` serves autoRuns.stop: it gets the folder and says whether a run was going there (the default asks the shared runner).
     /// `readAutoRunLog` serves autoRuns.log: it gets how many lines to give and returns the newest ones, oldest first (the default reads autostart.log).
@@ -390,6 +396,7 @@ final class WebBridge {
          now: @escaping () -> Date = { Date() },
          loadQuestions: @escaping (Date) -> [Question] = { Questions.pending(now: $0) },
          noticeStore: NoticeStore = NoticeStore(),
+         autoRunNotices: AutoRunNotices = AutoRunNotices(),
          followUpStore: FollowUpStore = FollowUpStore(),
          stopAutoRun: @escaping (String) -> Bool = { AutoStart.shared.stop(project: $0) },
          readAutoRunLog: @escaping (Int) -> [String] = { AutoStart.readLog(lines: $0) },
@@ -419,6 +426,7 @@ final class WebBridge {
         self.now = now
         self.loadQuestions = loadQuestions
         self.noticeStore = noticeStore
+        self.autoRunNotices = autoRunNotices
         self.followUpStore = followUpStore
         self.stopAutoRun = stopAutoRun
         self.readAutoRunLog = readAutoRunLog
@@ -855,6 +863,9 @@ final class WebBridge {
         for question in loadQuestions(now()) {
             entries.append((question.asked, Self.questionNotice(question)))
         }
+        for ended in autoRunNotices.entries() where !seen.contains(ended.id) {
+            entries.append((ended.endedAt, ended.noticeDictionary))
+        }
         let newest = entries.enumerated().sorted { first, second in
             first.element.date != second.element.date ? first.element.date > second.element.date : first.offset < second.offset
         }.prefix(limit)
@@ -869,7 +880,8 @@ final class WebBridge {
             ids.append(id)
         }
         let done = Set(loadItems().filter { $0.status == "done" }.map(\.id))
-        let known = ids.filter { done.contains($0) }
+        let ended = Set(autoRunNotices.entries().map(\.id))
+        let known = ids.filter { done.contains($0) || ended.contains($0) }
         guard noticeStore.markSeen(known) else { throw Failure(code: "not_available", message: "Could not save the seen notices.") }
         return ["seen": known.count]
     }

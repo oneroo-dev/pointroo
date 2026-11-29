@@ -328,7 +328,21 @@ export interface QuestionNotice extends BridgeQuestion {
   kind: 'question'
 }
 
-export type Notice = DoneNotice | QuestionNotice
+/** An auto run (headless Claude from Auto start) that ended. `project` is the display name, `folder` the project folder. */
+export interface AutoRunNotice {
+  kind: 'autoRun'
+  id: string
+  project: string
+  folder: string
+  /** ISO date. */
+  endedAt: string
+  /** 0 is a clean end; anything else counts as an error (-1 = could not start). */
+  exitCode: number
+  /** Dollars, when the run reported a cost. */
+  cost?: number
+}
+
+export type Notice = DoneNotice | QuestionNotice | AutoRunNotice
 
 /** An item from items.search plus where the text was found. */
 export interface SearchResult extends BridgeItem {
@@ -377,6 +391,8 @@ export interface BridgeEvents {
   'status.changed': BridgeAppStatus
   'setup.changed': { rows: BridgeSetupRow[] }
   'hint.show': BridgeHint
+  /** The "Open log" button of an ended auto run card: the main window opens Settings and shows the auto-start log. */
+  'autolog.show': Record<string, never>
 }
 
 export type BridgeEventName = keyof BridgeEvents
