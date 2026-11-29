@@ -1,6 +1,6 @@
 // What the three floating panels show, worked out from the store. Plain functions, so tests need no page.
 import type { ProjectTile } from './parts/types'
-import type { AutoRunNotice, DoneNotice, Notice, OpenPicker, QuestionNotice, RecordingPhase, RouteSent, SentHow } from './types'
+import type { AutoRunNotice, DoneNotice, Notice, OpenPicker, QuestionNotice, RecordingPhase, RouteSent, SentHow, WakeFailedNotice } from './types'
 
 /** A question card shows at most this many choices (the keys 1 to 3). */
 export const maxChoices = 3
@@ -110,6 +110,16 @@ export function autoRunNoticeTitle(notice: AutoRunNotice): string {
 /** "$0.42", or "" when the run gave no cost. */
 export function autoRunNoticeCost(notice: AutoRunNotice): string {
   return notice.cost === undefined ? '' : `$${notice.cost.toFixed(2)}`
+}
+
+/** "Could not wake Tinkeroo". */
+export function wakeFailedNoticeTitle(notice: WakeFailedNotice): string {
+  return `Could not wake ${noticeProject(notice)}`
+}
+
+/** The one muted line under the title: why the wake failed. Short, so it fits the 340 wide card on one line. */
+export function wakeFailedNoticeBody(notice: WakeFailedNotice): string {
+  return notice.reason === 'no-session' ? 'No Claude session is open. The item waits.' : 'Needs Claude Code 2.1.224 or newer.'
 }
 
 /** The size to tell the app: the page's size (whole points, rounded up) while it has something to show, else 0 by 0 (the app hides the panel). */

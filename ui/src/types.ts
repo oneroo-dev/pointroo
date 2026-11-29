@@ -342,7 +342,19 @@ export interface AutoRunNotice {
   cost?: number
 }
 
-export type Notice = DoneNotice | QuestionNotice | AutoRunNotice
+/** A new recording could not wake its project's Claude session (no session open, or Claude Code too old). `project` is the display name. */
+export interface WakeFailedNotice {
+  kind: 'wakeFailed'
+  id: string
+  /** The item that is waiting. */
+  itemId: string
+  project: string
+  reason: 'no-session' | 'too-old'
+  /** ISO date. */
+  at: string
+}
+
+export type Notice = DoneNotice | QuestionNotice | AutoRunNotice | WakeFailedNotice
 
 /** An item from items.search plus where the text was found. */
 export interface SearchResult extends BridgeItem {
