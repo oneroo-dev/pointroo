@@ -375,8 +375,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     /// SwiftUI pill, picker and banner work as before.
     private func setUpFloatingSurfaces() {
         let surfaces = FloatingSurfaces(state: state, makeBridge: { [unowned self] in self.makeWebBridge() },
-                                        openItem: { [weak self] id in self?.openItemFromFloating(id) })
+                                        openItem: { [weak self] id in self?.openItemFromFloating(id) },
+                                        openLog: { [weak self] _ in self?.openLogFromFloating() })
         floatingSurfaces = surfaces
+        // An auto run ended: its card shows like a done notice, only while the kit panels are in use (kitFloating on).
+        AutoRunNotices.presentsCard = { entry in
+            guard FloatingChoice.useKitNow else { return }
+            surfaces.showAutoRunCard(id: entry.id)
+        }
         ProjectPicker.makeKitPanel = { _ in FloatingChoice.useKitNow ? surfaces.showPicker() : nil }
         DoneBanner.shared.presentsOutside = { _ in
             guard FloatingChoice.useKitNow else { return false }
@@ -399,6 +405,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             onQuestion: { if FloatingChoice.useKitNow { surfaces.showQuestionCard() } })
         floatingWatcher = watcher
         watcher.start()
+    }
+
+    /// "Open log" on an ended auto run card: show the main window, tell its page to open Settings and show the log (autolog.show;
+    /// autoRuns.log is one log for all folders), and take the card off the screen.
+    private func openLogFromFloating() {
+        showWindow()
+        kitHost?.showAutoRunLog()
+        floatingSurfaces?.hideNotice()
     }
 
     /// "Open" on a kit notice: show the main window on that item.

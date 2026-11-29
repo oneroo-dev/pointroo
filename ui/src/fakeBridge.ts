@@ -43,6 +43,7 @@ declare global {
       focusItem(id: string): void
       sent(data: RouteSent): void
       hint(data: BridgeHint): void
+      showLog(): void
     }
   }
 }
@@ -547,6 +548,7 @@ export function createFakeBridge(): Bridge {
     focusItem: (id) => emit('item.focus', { id }),
     sent: (data) => emit('route.sent', data),
     hint: (data) => emit('hint.show', data),
+    showLog: () => emit('autolog.show', {}),
   }
 
   return {

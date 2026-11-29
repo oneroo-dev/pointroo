@@ -259,6 +259,8 @@ final class AutoStartRunner: @unchecked Sendable {
     private let log: (String) -> Void
     private let onChange: () -> Void
     private let folderExists: (String) -> Bool
+    private let projectName: (String) -> String
+    private let onEnded: (AutoRunNotices.Entry) -> Void
 
     private let lock = NSLock()
     private var lastFinished: AutoStart.LastRun?
@@ -279,8 +281,12 @@ final class AutoStartRunner: @unchecked Sendable {
          now: @escaping () -> Date = { Date() },
          log: @escaping (String) -> Void = { AutoStart.appendLog($0) },
          onChange: @escaping () -> Void = {},
-         folderExists: @escaping (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }) {
+         folderExists: @escaping (String) -> Bool = { FileManager.default.fileExists(atPath: $0) },
+         projectName: @escaping (String) -> String = { Projects.name(for: $0) },
+         onEnded: @escaping (AutoRunNotices.Entry) -> Void = AutoStartRunner.saveAndShowEnded) {
         self.folderExists = folderExists
+        self.projectName = projectName
+        self.onEnded = onEnded
         self.options = options
         self.findCLI = findCLI
         self.liveSessionExists = liveSessionExists
@@ -290,6 +296,13 @@ final class AutoStartRunner: @unchecked Sendable {
         self.now = now
         self.log = log
         self.onChange = onChange
+    }
+
+    /// The real end hook: saves the entry in autoruns-ended.json, then asks the app to show the notice card (the app decides, by the
+    /// kitFloating setting, whether it does).
+    static func saveAndShowEnded(_ entry: AutoRunNotices.Entry) {
+        _ = AutoRunNotices().append(entry)
+        Task { @MainActor in AutoRunNotices.presentsCard?(entry) }
     }
 
     /// The last run that ended (status.get shows it), or nil when none ended yet in this app run.
@@ -443,6 +456,8 @@ final class AutoStartRunner: @unchecked Sendable {
         release(key)
         let cost = AutoStart.cost(fromOutput: outcome.output)
         record(folder: folder, exitCode: outcome.exitCode, cost: cost)
+        let endedFolder = AutoStart.key(for: folder)
+        onEnded(AutoRunNotices.Entry(folder: endedFolder, project: projectName(endedFolder), endedAt: now(), exitCode: outcome.exitCode, cost: cost))
         let costText = cost.map { ", cost $\(String(format: "%.4f", $0))" } ?? ""
         log("end \(folder): exit \(outcome.exitCode)\(costText)")
         onChange()

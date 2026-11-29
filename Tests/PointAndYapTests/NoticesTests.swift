@@ -36,7 +36,8 @@ final class NoticesTests: XCTestCase {
         WebBridge(defaults: defaults, loadItems: { items }, loadProjects: { [] }, loadLive: { [] },
                   now: { Date(timeIntervalSince1970: 1000) },
                   loadQuestions: { _ in questions },
-                  noticeStore: NoticeStore(folder: folder))
+                  noticeStore: NoticeStore(folder: folder),
+                  autoRunNotices: AutoRunNotices(folder: folder))
     }
 
     private func result(_ subject: WebBridge, _ method: String, _ params: [String: Any] = [:]) throws -> [String: Any] {

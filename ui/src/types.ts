@@ -391,6 +391,8 @@ export interface BridgeEvents {
   'status.changed': BridgeAppStatus
   'setup.changed': { rows: BridgeSetupRow[] }
   'hint.show': BridgeHint
+  /** The "Open log" button of an ended auto run card: the main window opens Settings and shows the auto-start log. */
+  'autolog.show': Record<string, never>
 }
 
 export type BridgeEventName = keyof BridgeEvents

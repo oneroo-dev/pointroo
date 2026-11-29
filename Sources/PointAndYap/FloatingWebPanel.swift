@@ -40,9 +40,13 @@ enum FloatingRoute: String {
 enum FloatingPageMessage: Equatable {
     case size(width: Double, height: Double)
     case open(itemId: String)
+    case openLog(folder: String)
 
     static func parse(_ body: [String: Any]) -> FloatingPageMessage? {
         switch body["kind"] as? String {
+        case "openLog":
+            guard let folder = body["folder"] as? String, !folder.isEmpty else { return nil }
+            return .openLog(folder: folder)
         case "size":
             guard let width = number(body["width"]), let height = number(body["height"]), width >= 0, height >= 0 else { return nil }
             return .size(width: width, height: height)
@@ -106,6 +110,7 @@ final class FloatingWebPanel {
     private let host: WebHost
     private let state: AppState
     private let openItem: (String) -> Void
+    private let openLog: (String) -> Void
     private(set) var isShown = false
     private var placed = false
     private var hasContent = false
@@ -123,10 +128,12 @@ final class FloatingWebPanel {
 
     var frame: NSRect { panel.frame }
 
-    init(route: FloatingRoute, bridge: WebBridge, state: AppState, openItem: @escaping (String) -> Void) {
+    init(route: FloatingRoute, bridge: WebBridge, state: AppState, openItem: @escaping (String) -> Void,
+         openLog: @escaping (String) -> Void = { _ in }) {
         self.route = route
         self.state = state
         self.openItem = openItem
+        self.openLog = openLog
         host = WebHost(bridge: bridge, route: route.rawValue)
         panel = FloatingNSPanel(contentRect: NSRect(origin: .zero, size: route.defaultSize), styleMask: [.borderless, .nonactivatingPanel],
                                 backing: .buffered, defer: false)
@@ -228,6 +235,7 @@ final class FloatingWebPanel {
         switch FloatingPageMessage.parse(body) {
         case .size(let width, let height)?: apply(width: width, height: height)
         case .open(let itemId)?: openItem(itemId)
+        case .openLog(let folder)?: openLog(folder)
         case nil: break
         }
     }
@@ -256,17 +264,20 @@ final class FloatingSurfaces {
     private let state: AppState
     private let makeBridge: () -> WebBridge
     private let openItem: (String) -> Void
+    private let openLog: (String) -> Void
     private var panels: [FloatingRoute: FloatingWebPanel] = [:]
 
-    init(state: AppState, makeBridge: @escaping () -> WebBridge, openItem: @escaping (String) -> Void) {
+    init(state: AppState, makeBridge: @escaping () -> WebBridge, openItem: @escaping (String) -> Void,
+         openLog: @escaping (String) -> Void = { _ in }) {
         self.state = state
         self.makeBridge = makeBridge
         self.openItem = openItem
+        self.openLog = openLog
     }
 
     private func panel(for route: FloatingRoute) -> FloatingWebPanel {
         if let existing = panels[route] { return existing }
-        let made = FloatingWebPanel(route: route, bridge: makeBridge(), state: state, openItem: openItem)
+        let made = FloatingWebPanel(route: route, bridge: makeBridge(), state: state, openItem: openItem, openLog: openLog)
         panels[route] = made
         return made
     }
@@ -302,11 +313,35 @@ final class FloatingSurfaces {
         return PickerHandle(close: { [weak picker] in picker?.hide() })
     }
 
-    func showNotice() { panel(for: .notice).show() }
+    /// The id of the ended auto run whose card the notice panel is showing now. Any other use of the panel (a done notice) clears it.
+    private var shownAutoRunId: String?
+
+    func showNotice() {
+        shownAutoRunId = nil
+        panel(for: .notice).show()
+    }
+
+    /// How long the card for an ended auto run stays up (the same as the done card).
+    static let autoRunCardSeconds: UInt64 = 10
+
+    /// Shows the notice card for an auto run that ended, like a done notice: after `autoRunCardSeconds` the run is marked seen, so the
+    /// list does not show it again, and the panel hides, but only when it still shows this card (a done card or a newer auto run card
+    /// shown since keeps the panel up). A question card that is up stays (hideNotice leaves it).
+    func showAutoRunCard(id: String, markSeen: @escaping (String) -> Void = { _ = NoticeStore().markSeen([$0]) }) {
+        panel(for: .notice).show()
+        shownAutoRunId = id
+        Task { [weak self] in
+            try? await Task.sleep(nanoseconds: Self.autoRunCardSeconds * 1_000_000_000)
+            markSeen(id)
+            guard let self, self.shownAutoRunId == id else { return }
+            self.hideNotice()
+        }
+    }
 
     /// Hides the notice panel when a done banner has had its time. A question card stays until it is answered, put off or dismissed.
     func hideNotice() {
         guard panels[.notice]?.holdsQuestion != true else { return }
+        shownAutoRunId = nil
         panels[.notice]?.hide()
     }
 }
