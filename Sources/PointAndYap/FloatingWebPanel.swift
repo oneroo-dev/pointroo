@@ -313,27 +313,37 @@ final class FloatingSurfaces {
         return PickerHandle(close: { [weak picker] in picker?.hide() })
     }
 
-    /// The id of the ended auto run whose card the notice panel is showing now. Any other use of the panel (a done notice) clears it.
-    private var shownAutoRunId: String?
+    /// The id of the auto run or failed wake card the notice panel is showing now. Any other use of the panel (a done notice) clears it.
+    private var shownCardId: String?
 
     func showNotice() {
-        shownAutoRunId = nil
+        shownCardId = nil
         panel(for: .notice).show()
     }
 
-    /// How long the card for an ended auto run stays up (the same as the done card).
+    /// How long a card for an ended auto run or a failed wake stays up (the same as the done card).
     static let autoRunCardSeconds: UInt64 = 10
 
-    /// Shows the notice card for an auto run that ended, like a done notice: after `autoRunCardSeconds` the run is marked seen, so the
-    /// list does not show it again, and the panel hides, but only when it still shows this card (a done card or a newer auto run card
-    /// shown since keeps the panel up). A question card that is up stays (hideNotice leaves it).
+    /// Shows the notice card for an auto run that ended, like a done notice (see showNoticeCard).
     func showAutoRunCard(id: String, markSeen: @escaping (String) -> Void = { _ = NoticeStore().markSeen([$0]) }) {
+        showNoticeCard(id: id, markSeen: markSeen)
+    }
+
+    /// Shows the notice card for a wake that failed (id "wake:<folder>"), like a done notice (see showNoticeCard).
+    func showWakeFailedCard(id: String, markSeen: @escaping (String) -> Void = { _ = NoticeStore().markSeen([$0]) }) {
+        showNoticeCard(id: id, markSeen: markSeen)
+    }
+
+    /// Shows a notice card the page reads from the list: after `autoRunCardSeconds` the id is marked seen, so the list does not show
+    /// it again, and the panel hides, but only when it still shows this card (a done card or a newer card shown since keeps the panel
+    /// up). A question card that is up stays (hideNotice leaves it).
+    private func showNoticeCard(id: String, markSeen: @escaping (String) -> Void) {
         panel(for: .notice).show()
-        shownAutoRunId = id
+        shownCardId = id
         Task { [weak self] in
             try? await Task.sleep(nanoseconds: Self.autoRunCardSeconds * 1_000_000_000)
             markSeen(id)
-            guard let self, self.shownAutoRunId == id else { return }
+            guard let self, self.shownCardId == id else { return }
             self.hideNotice()
         }
     }
@@ -341,7 +351,7 @@ final class FloatingSurfaces {
     /// Hides the notice panel when a done banner has had its time. A question card stays until it is answered, put off or dismissed.
     func hideNotice() {
         guard panels[.notice]?.holdsQuestion != true else { return }
-        shownAutoRunId = nil
+        shownCardId = nil
         panels[.notice]?.hide()
     }
 }
