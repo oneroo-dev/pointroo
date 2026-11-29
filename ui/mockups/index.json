@@ -65,6 +65,7 @@
     "FloatPickerLive",
     "FloatNoticeDoneLive",
     "FloatNoticeQuestionLive",
+    "FloatNoticeAutoRunLive",
     "MenuBarMenu",
     "HowItWorks"
   ],
@@ -132,6 +133,7 @@
     "FloatPickerLive": "Real panel: picker",
     "FloatNoticeDoneLive": "Real panel: notice, done",
     "FloatNoticeQuestionLive": "Real panel: notice, question",
+    "FloatNoticeAutoRunLive": "Real panel: notice, auto run ended",
     "MenuBarMenu": "Menu bar menu",
     "HowItWorks": "How it works"
   }

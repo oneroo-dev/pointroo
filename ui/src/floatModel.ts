@@ -1,6 +1,6 @@
 // What the three floating panels show, worked out from the store. Plain functions, so tests need no page.
 import type { ProjectTile } from './parts/types'
-import type { DoneNotice, Notice, OpenPicker, QuestionNotice, RecordingPhase, RouteSent, SentHow } from './types'
+import type { AutoRunNotice, DoneNotice, Notice, OpenPicker, QuestionNotice, RecordingPhase, RouteSent, SentHow } from './types'
 
 /** A question card shows at most this many choices (the keys 1 to 3). */
 export const maxChoices = 3
@@ -89,7 +89,7 @@ export function currentNotice(notices: Notice[]): Notice | undefined {
 
 /** The project name on a card: the name the app gave, else the folder's name, else a plain word. */
 export function noticeProject(notice: Notice): string {
-  const name = notice.kind === 'question' ? notice.project : (notice.projectName ?? lastFolderName(notice.project ?? ''))
+  const name = notice.kind === 'done' ? (notice.projectName ?? lastFolderName(notice.project ?? '')) : notice.project
   return name === '' ? 'An agent' : name
 }
 
@@ -99,6 +99,17 @@ export function noticeChoices(notice: QuestionNotice): string[] {
 
 export function doneNoticeNote(notice: DoneNotice): string {
   return notice.note ?? 'Finished.'
+}
+
+/** "Auto run in Tinkeroo ended", or "... ended with an error" when the exit code is not 0. */
+export function autoRunNoticeTitle(notice: AutoRunNotice): string {
+  const base = `Auto run in ${noticeProject(notice)} ended`
+  return notice.exitCode === 0 ? base : `${base} with an error`
+}
+
+/** "$0.42", or "" when the run gave no cost. */
+export function autoRunNoticeCost(notice: AutoRunNotice): string {
+  return notice.cost === undefined ? '' : `$${notice.cost.toFixed(2)}`
 }
 
 /** The size to tell the app: the page's size (whole points, rounded up) while it has something to show, else 0 by 0 (the app hides the panel). */
