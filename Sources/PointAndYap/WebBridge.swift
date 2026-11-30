@@ -15,7 +15,7 @@ import Foundation
 /// Events the app sends once WebHost.startEvents runs (about once a second, only when something changed; the first of each is sent at start):
 ///   items.changed      {count, open, inProgress}   an item came, went, or changed status, note or project
 ///   questions.changed  {count}                     the set of unanswered agent questions changed
-///   recording.changed  {phase, pointCount}         phase is "idle", "recording", "processing" or "picking" (the project picker is open)
+///   recording.changed  {phase, pointCount, drawing?}  drawing is true only while Option is held in a recording; phase is "idle", "recording", "processing" or "picking" (the project picker is open)
 ///   picker.changed     {open, session?}            the project picker opened or closed (session is the recording it asks about)
 ///   notices.changed    {count}                     the set of notices (unseen agent-done items, pending questions and unseen ended auto runs) changed
 ///   route.sent         {session, project, projectName, how, ids}   a recording the app sent by itself (how is "said", "screen", "followup"
@@ -134,7 +134,8 @@ import Foundation
 ///                   (start can still fail inside the app, for example when a permission is missing; the page sees that in recording.get)
 ///   recording.get   no params
 ///                   result {phase: "idle" | "recording" | "processing" | "picking", startedAt?: ISO date (only while recording),
-///                   points: number, words?: [string] (the last few spoken words, when the app has them)}   error not_available
+///                   points: number, words?: [string] (the last few spoken words, when the app has them),
+///                   drawing?: true (only while Option is held during a recording; the pill says "Drawing")}   error not_available
 ///   picker.get      no params
 ///                   result {open: false} or {open: true, session?: string, choices: [{name, path, key, suggested}] (in number-key order,
 ///                   key is 1...9, suggested is true for the folder the router guessed), countdown?: whole seconds before it skips by itself}

@@ -162,6 +162,23 @@ describe('the events', () => {
     expect(unknown).toEqual([])
   })
 
+  it('it_shows_the_drawing_state_only_while_recording_through_the_dev_helper', async () => {
+    const dev = (globalThis as unknown as { pointrooDev: { draw(on: boolean): void } }).pointrooDev
+    const seen: (boolean | undefined)[] = []
+    bridge.on('recording.changed', (data) => seen.push(data.drawing))
+    dev.draw(true)
+    await vi.advanceTimersByTimeAsync(10)
+    expect(seen).toEqual([])
+    void bridge.call('recording.start', {})
+    await vi.advanceTimersByTimeAsync(100)
+    dev.draw(true)
+    await vi.advanceTimersByTimeAsync(10)
+    expect((await Promise.all([bridge.call('recording.get', {}), vi.advanceTimersByTimeAsync(100)]))[0].drawing).toBe(true)
+    dev.draw(false)
+    await vi.advanceTimersByTimeAsync(10)
+    expect(seen).toEqual([undefined, true, undefined])
+  })
+
   it('it_delivers_an_event_to_a_listener_through_the_dev_helpers', async () => {
     // One live check that the emit path works: the dev helper sends item.focus.
     const received: string[] = []

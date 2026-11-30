@@ -53,6 +53,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     /// Looks for automatic sends and new questions to show on the kit panels (only while kitFloating is on).
     private var floatingWatcher: FloatingWatcher?
     private var phaseSubscription: AnyCancellable?
+    /// The classic pill gets wider while it says "Drawing - let go to keep".
+    private var drawingSubscription: AnyCancellable?
     private var previousApp: NSRunningApplication?
     private var doubleControl: DoubleControl?
     private var statusItem: StatusItem?
@@ -106,6 +108,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
         Task.detached(priority: .utility) { await Transcriber.prewarm() }
         state.ownUI = { [weak self] in self?.pillRect() }
+        drawingSubscription = state.$drawing.sink { [weak self] drawing in
+            guard let self, pill.isVisible else { return }
+            let width: CGFloat = drawing ? 340 : 200
+            pill.setFrame(NSRect(x: pill.frame.midX - width / 2, y: pill.frame.minY, width: width, height: pill.frame.height), display: true)
+        }
         state.onRecordingChanged = { [weak self] on in self?.recording(on) }
         setUpFloatingSurfaces()
         // Agent configs are only touched after a yes: the first launch asks, later launches follow the switch.
@@ -190,7 +197,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     /// The old SwiftUI main window.
     private func makeClassicWindow() {
-        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 590),
+        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 633),
                           styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView], backing: .buffered, defer: false)
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden

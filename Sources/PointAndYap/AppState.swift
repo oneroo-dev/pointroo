@@ -121,7 +121,9 @@ final class AppState: ObservableObject {
 
     /// Option and drag draws on the screen while this recording runs. The marks go into the recording when it stops.
     private func startDrawing(for recorder: Recorder) {
-        let controller = DrawController(now: { [weak recorder] in recorder?.elapsed ?? 0 })
+        let controller = DrawController(now: { [weak recorder] in recorder?.elapsed ?? 0 },
+                                        tidy: { Prefs.tidyShapes },
+                                        readElement: { DrawController.elementUnderOverlay($0) })
         controller.onDrawingChanged = { [weak self] down in self?.drawing = down }
         recorder.isDrawing = { [weak controller] in controller?.optionDown ?? false }
         drawController = controller

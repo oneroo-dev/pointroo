@@ -83,7 +83,7 @@ struct MainView: View {
             }
         }
         .padding(24)
-        .frame(width: 400, height: 590, alignment: .topLeading)
+        .frame(width: 400, height: 633, alignment: .topLeading)
         .background(Color.white)
         .overlay(alignment: .bottom) {
             if let t = state.toast {
@@ -136,7 +136,7 @@ struct AgentsQuestion: View {
             Spacer(minLength: 0)
         }
         .padding(24)
-        .frame(width: 400, height: 590, alignment: .topLeading)
+        .frame(width: 400, height: 633, alignment: .topLeading)
         .background(Color.white)
     }
 }
@@ -209,15 +209,23 @@ struct PillView: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Circle().fill(Ink.red).frame(width: 8, height: 8)
-                .opacity(pulse ? 0.35 : 1)
-                .animation(.easeInOut(duration: 0.8).repeatForever(autoreverses: true), value: pulse)
-            TimelineView(.periodic(from: .now, by: 1)) { ctx in
-                Text(elapsed(at: ctx.date)).font(.geistMono(13)).foregroundStyle(Ink.primary).frame(width: 40, alignment: .leading)
+            if state.drawing {
+                // Option is held: the pill says so (the kit pill does the same). The panel is wider while this shows (App.swift).
+                Circle().fill(Color(hex: 0xF2C14E)).frame(width: 8, height: 8)
+                Text("Drawing - let go to keep").font(.geist(13)).foregroundStyle(Ink.primary).lineLimit(1)
+                Spacer(minLength: 8)
+                Text("Option Z undo").font(.geist(11)).foregroundStyle(Ink.muted).lineLimit(1)
+            } else {
+                Circle().fill(Ink.red).frame(width: 8, height: 8)
+                    .opacity(pulse ? 0.35 : 1)
+                    .animation(.easeInOut(duration: 0.8).repeatForever(autoreverses: true), value: pulse)
+                TimelineView(.periodic(from: .now, by: 1)) { ctx in
+                    Text(elapsed(at: ctx.date)).font(.geistMono(13)).foregroundStyle(Ink.primary).frame(width: 40, alignment: .leading)
+                }
+                Button(action: state.cancel) { Text("esc").font(.geist(11)).foregroundStyle(Ink.faint) }
+                    .buttonStyle(.plain).help("Cancel and keep nothing")
+                Button(action: state.stop) { Text("Stop  \(Text("⌃⌃").font(.system(size: 11)).foregroundColor(Color(hex: 0x9A9DA4)))") }.buttonStyle(SmallButton(dark: true))
             }
-            Button(action: state.cancel) { Text("esc").font(.geist(11)).foregroundStyle(Ink.faint) }
-                .buttonStyle(.plain).help("Cancel and keep nothing")
-            Button(action: state.stop) { Text("Stop  \(Text("⌃⌃").font(.system(size: 11)).foregroundColor(Color(hex: 0x9A9DA4)))") }.buttonStyle(SmallButton(dark: true))
         }
         .padding(.leading, 14).padding(.trailing, 6)
         .frame(height: 40)

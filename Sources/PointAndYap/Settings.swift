@@ -130,7 +130,7 @@ struct SettingsView: View {
             Text("Based on Point and Yap by Marc Maurer (MIT)").font(.geist(11)).foregroundStyle(Ink.faint)
         }
         .padding(.horizontal, 24).padding(.vertical, 18)
-        .frame(width: 400, height: 590, alignment: .topLeading)
+        .frame(width: 400, height: 633, alignment: .topLeading)
         .background(Color.white)
     }
 

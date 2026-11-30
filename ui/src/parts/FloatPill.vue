@@ -56,7 +56,7 @@ const emit = defineEmits<{ stop: []; cancel: [] }>()
 }
 
 .drawing-dot {
-  background: var(--p-gold, #f2c14e);
+  background: var(--p-gold);
 }
 
 .spacer {
