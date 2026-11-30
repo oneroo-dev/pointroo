@@ -52,15 +52,45 @@ enum Builder {
 
     // MARK: Crops
 
-    static func crop(_ p: PointEvent, frames: [Frame], dir: URL) -> String? {
-        guard let name = p.frame, let f = frames.first(where: { $0.file == name }),
-              let img = NSImage(contentsOf: dir.appendingPathComponent(name))?.cgImage(forProposedRect: nil, context: nil, hints: nil)
-        else { return nil }
-        let d = f.display.cg, s = f.scale
+    /// The crop box around a point: 900 by 600 points (less on a small display), moved inside the display.
+    static func cropRect(center: CGPoint, display d: CGRect) -> CGRect {
         let cw = min(900.0, d.width), ch = min(600.0, d.height)
-        var r = CGRect(x: p.at.x - cw / 2, y: p.at.y - ch / 2, width: cw, height: ch)
+        var r = CGRect(x: center.x - cw / 2, y: center.y - ch / 2, width: cw, height: ch)
         r.origin.x = max(d.minX, min(r.origin.x, d.maxX - cw))
         r.origin.y = max(d.minY, min(r.origin.y, d.maxY - ch))
+        return r
+    }
+
+    /// The crop box for a mark that no crop of its point shows: the mark with a margin, at least 320 by 200, at most 900 by 600.
+    static func markCropRect(around bounds: CGRect, display d: CGRect) -> CGRect {
+        let padded = bounds.insetBy(dx: -markMargin, dy: -markMargin)
+        let cw = min(max(padded.width, 320), 900, d.width), ch = min(max(padded.height, 200), 600, d.height)
+        var r = CGRect(x: padded.midX - cw / 2, y: padded.midY - ch / 2, width: cw, height: ch)
+        r.origin.x = max(d.minX, min(r.origin.x, d.maxX - cw))
+        r.origin.y = max(d.minY, min(r.origin.y, d.maxY - ch))
+        return r
+    }
+
+    static let markMargin = 80.0
+
+    /// With `marks` (the ones drawn near this point), each is painted on top of the cut in gold with its outline.
+    static func crop(_ p: PointEvent, frames: [Frame], dir: URL, marks: [Mark] = []) -> String? {
+        guard let name = p.frame, let f = frames.first(where: { $0.file == name }) else { return nil }
+        let r = cropRect(center: CGPoint(x: p.at.x, y: p.at.y), display: f.display.cg)
+        return render(frame: f, rect: r, file: String(format: "crops/%02d.jpg", p.index + 1), dir: dir, point: p, marks: marks)
+    }
+
+    /// A crop around a mark that none of its point's crops shows. No cursor ring, only the mark.
+    static func crop(_ mark: Mark, frame f: Frame, dir: URL) -> String? {
+        let r = markCropRect(around: mark.bounds, display: f.display.cg)
+        return render(frame: f, rect: r, file: String(format: "crops/mark-%02d.jpg", mark.id), dir: dir, point: nil, marks: [mark])
+    }
+
+    private static func render(frame f: Frame, rect r: CGRect, file: String, dir: URL, point p: PointEvent?, marks: [Mark]) -> String? {
+        guard let img = NSImage(contentsOf: dir.appendingPathComponent(f.file))?.cgImage(forProposedRect: nil, context: nil, hints: nil)
+        else { return nil }
+        let d = f.display.cg, s = f.scale
+        let cw = r.width, ch = r.height
         let px = CGRect(x: (r.minX - d.minX) * s, y: (r.minY - d.minY) * s, width: cw * s, height: ch * s)
         guard let cut = img.cropping(to: px) else { return nil }
 
@@ -71,20 +101,26 @@ enum Builder {
         ctx.draw(cut, in: CGRect(x: 0, y: 0, width: outW, height: outH))
         // Points to image space (CGContext has a bottom-left origin).
         let toImg = { (x: Double, y: Double) in CGPoint(x: (x - r.minX) * s * k, y: outH - (y - r.minY) * s * k) }
-        if let ef = p.element?.frame?.cg, ef.width < cw * 0.9 || ef.height < ch * 0.9 {
-            let a = toImg(ef.minX, ef.maxY), b = toImg(ef.maxX, ef.minY)
-            ctx.setStrokeColor(NSColor.systemYellow.withAlphaComponent(0.9).cgColor)
-            ctx.setLineWidth(2 * s * k)
-            ctx.stroke(CGRect(x: a.x, y: a.y, width: b.x - a.x, height: b.y - a.y))
+        if let p {
+            if let ef = p.element?.frame?.cg, ef.width < cw * 0.9 || ef.height < ch * 0.9 {
+                let a = toImg(ef.minX, ef.maxY), b = toImg(ef.maxX, ef.minY)
+                ctx.setStrokeColor(NSColor.systemYellow.withAlphaComponent(0.9).cgColor)
+                ctx.setLineWidth(2 * s * k)
+                ctx.stroke(CGRect(x: a.x, y: a.y, width: b.x - a.x, height: b.y - a.y))
+            }
+            let c = toImg(p.at.x, p.at.y), rad = 16 * s * k
+            ctx.setStrokeColor(NSColor.systemRed.cgColor)
+            ctx.setLineWidth(3 * s * k)
+            ctx.strokeEllipse(in: CGRect(x: c.x - rad, y: c.y - rad, width: rad * 2, height: rad * 2))
+            ctx.setFillColor(NSColor.systemRed.cgColor)
+            ctx.fillEllipse(in: CGRect(x: c.x - 2 * s * k, y: c.y - 2 * s * k, width: 4 * s * k, height: 4 * s * k))
         }
-        let c = toImg(p.at.x, p.at.y), rad = 16 * s * k
-        ctx.setStrokeColor(NSColor.systemRed.cgColor)
-        ctx.setLineWidth(3 * s * k)
-        ctx.strokeEllipse(in: CGRect(x: c.x - rad, y: c.y - rad, width: rad * 2, height: rad * 2))
-        ctx.setFillColor(NSColor.systemRed.cgColor)
-        ctx.fillEllipse(in: CGRect(x: c.x - 2 * s * k, y: c.y - 2 * s * k, width: 4 * s * k, height: 4 * s * k))
+        let shown = marks.filter { $0.overlaps(r) }
+        if !shown.isEmpty {
+            let toImage = CGAffineTransform(a: s * k, b: 0, c: 0, d: -s * k, tx: -r.minX * s * k, ty: outH + r.minY * s * k)
+            DrawStyle.paint(shown, in: ctx, transform: toImage, scale: s * k)
+        }
         guard let out = ctx.makeImage() else { return nil }
-        let file = String(format: "crops/%02d.jpg", p.index + 1)
         return Screen.write(out, to: dir.appendingPathComponent(file), quality: 0.8) ? file : nil
     }
 
@@ -107,7 +143,47 @@ enum Builder {
         return parts.joined(separator: ", ")
     }
 
-    struct Output { var markdown: String; var crops: [Int: String]; var attached: [Int] }
+    struct Output { var markdown: String; var crops: [Int: String]; var attached: [Int]; var markCrops: [Int: String] = [:] }
+
+    /// The marks drawn near each point (point index to marks): a mark belongs to the point nearest in time.
+    /// Marks of a recording with no points belong to nobody and are not here.
+    static func marksByPoint(_ marks: [Mark], points: [PointEvent]) -> [Int: [Mark]] {
+        var out: [Int: [Mark]] = [:]
+        for mark in marks { if let index = DrawAttach.pointIndex(for: mark, in: points) { out[index, default: []].append(mark) } }
+        return out
+    }
+
+    /// The screenshot to cut a lone mark from: the frame of its own point when that frame shows the mark's display,
+    /// else the frame nearest in time on that display.
+    static func frame(for mark: Mark, points: [PointEvent], frames: [Frame]) -> Frame? {
+        guard let start = mark.points.first else { return nil }
+        let spot = CGPoint(x: start.x, y: start.y)
+        let shown = frames.filter { $0.display.cg.contains(spot) }
+        if let index = DrawAttach.pointIndex(for: mark, in: points), let name = points.first(where: { $0.index == index })?.frame,
+           let own = shown.first(where: { $0.file == name }) { return own }
+        return shown.min { abs($0.t - mark.t) < abs($1.t - mark.t) }
+    }
+
+    /// True when the crop of the mark's point (if it has one) shows the mark.
+    static func isShown(_ mark: Mark, in crop: (point: PointEvent, frame: Frame)?) -> Bool {
+        guard let crop else { return false }
+        return mark.overlaps(cropRect(center: CGPoint(x: crop.point.at.x, y: crop.point.at.y), display: crop.frame.display.cg))
+    }
+
+    /// The marks that no crop of their point shows, each with the frame to cut its own crop from.
+    static func lonelyMarks(_ marks: [Mark], events: SessionEvents, crops: [Int: String]) -> [(mark: Mark, frame: Frame)] {
+        var out: [(mark: Mark, frame: Frame)] = []
+        for mark in marks {
+            var own: (point: PointEvent, frame: Frame)?
+            if let owner = DrawAttach.pointIndex(for: mark, in: events.points), crops[owner] != nil,
+               let name = events.points[owner].frame, let shownFrame = events.frames.first(where: { $0.file == name }) {
+                own = (events.points[owner], shownFrame)
+            }
+            if isShown(mark, in: own) { continue }
+            if let source = Builder.frame(for: mark, points: events.points, frames: events.frames) { out.append((mark, source)) }
+        }
+        return out
+    }
 
     static func build(dir: URL, events: SessionEvents, words: [Word]) -> Output {
         try? FileManager.default.createDirectory(at: dir.appendingPathComponent("crops"), withIntermediateDirectories: true)
@@ -115,7 +191,13 @@ enum Builder {
         let loose = attach(events.points, to: &sents)
         var crops: [Int: String] = [:]
         let attached = sents.flatMap(\.points)
-        for i in attached { if let c = crop(events.points[i], frames: events.frames, dir: dir) { crops[i] = c } }
+        let marks = events.marks ?? []
+        let owned = marksByPoint(marks, points: events.points)
+        for i in attached { if let c = crop(events.points[i], frames: events.frames, dir: dir, marks: owned[i] ?? []) { crops[i] = c } }
+        var markCrops: [Int: String] = [:]
+        for lonely in lonelyMarks(marks, events: events, crops: crops) {
+            if let c = crop(lonely.mark, frame: lonely.frame, dir: dir) { markCrops[lonely.mark.id] = c }
+        }
 
         let df = DateFormatter(); df.dateFormat = "yyyy-MM-dd HH:mm"
         let apps = Array(Set(events.points.compactMap { p in p.app.map { "\($0) (\(p.bundleID ?? "?"))" } })).sorted()
@@ -148,9 +230,18 @@ enum Builder {
                 md += "- [\(i + 1)] \(clock(p.t)) in \(p.app ?? "?"): \(describe(p))\n"
             }
         }
+        if !marks.isEmpty {
+            md += "\n## Drawn on screen\n\nThe user drew these with Option held. Gold lines in the crops are the same marks.\n\n"
+            for mark in marks {
+                var line = "- \(clock(mark.t)): \(MarkText.line(for: mark))"
+                if let index = DrawAttach.pointIndex(for: mark, in: events.points) { line += " (near [\(index + 1)])" }
+                if let c = markCrops[mark.id] { line += ", crop: `\(dir.appendingPathComponent(c).path)`" }
+                md += line + "\n"
+            }
+        }
         md += "\n## Transcript\n\n" + words.map(\.text).joined(separator: " ") + "\n"
         try? md.write(to: dir.appendingPathComponent("session.md"), atomically: true, encoding: .utf8)
-        return Output(markdown: md, crops: crops, attached: attached)
+        return Output(markdown: md, crops: crops, attached: attached, markCrops: markCrops)
     }
 
     static func clock(_ t: Double) -> String { String(format: "%02d:%02d", Int(t) / 60, Int(t) % 60) }

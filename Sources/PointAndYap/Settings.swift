@@ -8,6 +8,8 @@ enum Prefs {
     static var doubleControl: Bool { flag("doubleControl") }
     static var escCancels: Bool { flag("escCancels") }
     static var redactSecrets: Bool { flag("redactSecrets") }
+    /// Option and drag while recording draws; with this on, a round stroke becomes a clean ellipse and a flicked line an arrow.
+    static var tidyShapes: Bool { flag("tidyShapes") }
     /// Off until the user says yes on the first-run question (or in Settings).
     static var connectAgents: Bool { flag("connectAgents", default: false) }
 
@@ -27,6 +29,7 @@ struct SettingsView: View {
     @AppStorage("escCancels") private var escCancels = true
     @AppStorage("redactSecrets") private var redactSecrets = true
     @AppStorage("connectAgents") private var connectAgents = false
+    @AppStorage("tidyShapes") private var tidyShapes = true
     @AppStorage("locale") private var locale = ""
     @AppStorage("showNoSpeech") private var showNoSpeech = false
     @State private var atLogin = SMAppService.mainApp.status == .enabled
@@ -52,6 +55,8 @@ struct SettingsView: View {
                 toggle("Control twice", "Starts and stops a recording from any app", $doubleControl)
                 line
                 toggle("Esc cancels", "Stops and moves the recording to the Trash", $escCancels)
+                line
+                toggle("Tidy circles and arrows", "Option and drag draws; round strokes and flicked lines are cleaned up", $tidyShapes)
                 line
                 HStack {
                     Text("Blur secrets in screenshots").font(.geist(13)).foregroundStyle(Ink.primary)
@@ -125,7 +130,7 @@ struct SettingsView: View {
             Text("Based on Point and Yap by Marc Maurer (MIT)").font(.geist(11)).foregroundStyle(Ink.faint)
         }
         .padding(.horizontal, 24).padding(.vertical, 18)
-        .frame(width: 400, height: 590, alignment: .topLeading)
+        .frame(width: 400, height: 633, alignment: .topLeading)
         .background(Color.white)
     }
 

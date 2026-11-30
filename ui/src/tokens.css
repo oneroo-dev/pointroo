@@ -1,0 +1,10 @@
+/* Pointroo's own colours; brand gold is not a family colour so it is not in the kit.
+   Same switch as the kit (tokens/semantic.css): light on :root, dark on :root[data-appearance="dark"] or .dark. */
+:root {
+  --p-gold: #8a6400;
+}
+
+:root[data-appearance='dark'],
+.dark {
+  --p-gold: #f2c14e;
+}

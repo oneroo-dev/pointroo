@@ -58,16 +58,11 @@ final class DoubleControl {
     private func flags(_ event: NSEvent) {
         let mods = event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting([.capsLock, .numericPad, .function])
         let time = event.timestamp
-        if mods == .control {
-            handle(gesture.controlDown(at: time, holdToTalk: Prefs.holdToTalk))
-            armTimer()
-        } else if mods.isEmpty {
-            cancelTimer()
-            handle(gesture.controlUp(at: time))
-        } else {
-            cancelTimer()
-            gesture.otherInput(at: time)
-        }
+        let controlAlone = mods == .control
+        if !controlAlone { cancelTimer() }
+        handle(gesture.modifiersChanged(controlDown: mods.contains(.control), othersDown: !mods.subtracting(.control).isEmpty,
+                                        holdToTalk: Prefs.holdToTalk, at: time))
+        if controlAlone { armTimer() }
     }
 
     private func armTimer() {

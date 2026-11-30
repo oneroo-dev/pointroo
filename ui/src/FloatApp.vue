@@ -199,7 +199,7 @@ onBeforeUnmount(() => {
   <RooTooltipProvider>
     <div ref="root" class="float-root">
       <template v-if="route === 'pill'">
-        <FloatPill v-if="pill !== undefined" :phase="pill.phase" :elapsed="pill.elapsed" :points="pill.points" @stop="store.stopRecording" @cancel="store.cancelRecording" />
+        <FloatPill v-if="pill !== undefined" :phase="pill.phase" :elapsed="pill.elapsed" :points="pill.points" :drawing="pill.drawing ?? false" @stop="store.stopRecording" @cancel="store.cancelRecording" />
         <FloatSent v-else-if="sent !== undefined" :label="sent.label" :note="sent.note" @undo="store.undoSent" @change="store.changeSent" />
       </template>
       <template v-else-if="route === 'picker'">

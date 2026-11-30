@@ -133,6 +133,7 @@ enum Items {
             lines.append(pointLine(p, dir, &crops))
         }
         if lines.count == 3 { lines.removeLast(2) }
+        lines += markLines(part, number: number, events: events, dir: dir, crops: &crops)
         let title = part.words.isEmpty ? "Pointed only" : part.words.prefix(12).map(\.text).joined(separator: " ")
         var item = Item(id: "", session: "", n: number, title: title, body: lines.joined(separator: "\n"), crops: crops, status: "open", at: nil)
         item.said = part.words.map(\.text).joined(separator: " ")
@@ -140,6 +141,25 @@ enum Items {
         item.firstElement = QueueRules.elementIdentity(part.points)
         item.duration = events.duration
         return item
+    }
+
+    /// One line per mark drawn near this part's points (F3), with the crop of a lone mark. Marks of a recording with no points go to item 1.
+    /// Nothing, not even a heading, when there are no marks.
+    static func markLines(_ part: Split.Part, number: Int, events: SessionEvents, dir: URL, crops: inout [URL]) -> [String] {
+        let partIndexes = Set(part.points.map(\.index))
+        let mine = (events.marks ?? []).filter { mark in
+            if let owner = DrawAttach.pointIndex(for: mark, in: events.points) { return partIndexes.contains(owner) }
+            return number == 1
+        }
+        guard !mine.isEmpty else { return [] }
+        var lines = ["", "Marked on screen:"]
+        for mark in mine {
+            var line = "- " + MarkText.line(for: mark)
+            let lone = dir.appendingPathComponent(String(format: "crops/mark-%02d.jpg", mark.id))
+            if FileManager.default.fileExists(atPath: lone.path) { line += "; crop `\(lone.path)`"; crops.append(lone) }
+            lines.append(line)
+        }
+        return lines
     }
 
     static func pointLine(_ p: PointEvent, _ dir: URL, _ crops: inout [URL]) -> String {

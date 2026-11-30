@@ -73,6 +73,18 @@ struct KeyGesture {
         holdArmed = false
     }
 
+    /// A modifier key changed. `controlDown` says Control is down, `othersDown` says Shift, Option or Command is down too.
+    /// Control alone is a press and nothing down is a release. During a hold, Control going up ends it even while another
+    /// modifier is still down (the user draws with Option held and lets go of Control first). Anything else is other input.
+    mutating func modifiersChanged(controlDown controlIsDown: Bool, othersDown othersAreDown: Bool, holdToTalk: Bool,
+                                   at time: TimeInterval) -> [KeyGestureAction] {
+        if controlIsDown && !othersAreDown { return self.controlDown(at: time, holdToTalk: holdToTalk) }
+        if !controlIsDown && !othersAreDown { return controlUp(at: time) }
+        if isHolding && !controlIsDown { return controlUp(at: time) }
+        otherInput(at: time)
+        return []
+    }
+
     /// Esc ends a hold without a holdEnd, because the app already cancelled the recording.
     mutating func escape() {
         let controlIsDown = downAt != nil || isHolding

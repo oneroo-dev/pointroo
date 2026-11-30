@@ -146,7 +146,7 @@ final class WebHost {
     private func tick(state: AppState) {
         let picker = ProjectPicker.snapshot()
         let recording = Self.recordingSnapshot(state: state, pickerOpen: picker != nil)
-        for event in webEvents.recording(phase: recording.phase, pointCount: recording.points) + webEvents.picker(picker) {
+        for event in webEvents.recording(phase: recording.phase, pointCount: recording.points, drawing: recording.drawing) + webEvents.picker(picker) {
             emit(event.name, event.data)
         }
         guard !isReadingEvents else { return }
@@ -178,15 +178,16 @@ final class WebHost {
     /// The one recording snapshot: recording.get and recording.changed both use it. "picking" while the project picker is open
     /// (AppState is idle then, but it is waiting for the answer).
     static func recordingSnapshot(state: AppState, pickerOpen: Bool) -> RecordingSnapshot {
-        recordingSnapshot(phase: state.phase, pointCount: state.pointCount, pickerOpen: pickerOpen)
+        recordingSnapshot(phase: state.phase, pointCount: state.pointCount, pickerOpen: pickerOpen, drawing: state.drawing)
     }
 
-    nonisolated static func recordingSnapshot(phase: AppState.Phase, pointCount: Int, pickerOpen: Bool) -> RecordingSnapshot {
+    nonisolated static func recordingSnapshot(phase: AppState.Phase, pointCount: Int, pickerOpen: Bool, drawing: Bool = false) -> RecordingSnapshot {
         var name = phaseName(phase)
         if pickerOpen, name == "idle" { name = "picking" }
         var startedAt: Date?
         if case .recording(let date) = phase { startedAt = date }
-        return RecordingSnapshot(phase: name, startedAt: startedAt, points: pointCount)
+        // Drawing only counts while a recording runs.
+        return RecordingSnapshot(phase: name, startedAt: startedAt, points: pointCount, drawing: drawing && name == "recording")
     }
 
     /// recording.changed phase: idle, recording, or processing (every case of AppState.Phase); the snapshot adds picking.

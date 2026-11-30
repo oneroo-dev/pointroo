@@ -47,6 +47,8 @@ declare global {
       hint(data: BridgeHint): void
       /** With a folder (and optionally since and until), opens the log for that one run; without, the whole log. */
       showLog(data?: BridgeEvents['autolog.show']): void
+      /** Pretend Option is held (true) or let go (false) during a recording: the pill shows the drawing state. */
+      draw(on: boolean): void
     }
   }
 }
@@ -184,6 +186,7 @@ export function createFakeBridge(): Bridge {
     connectAgents: false,
     showNoSpeech: false,
     holdToTalk: false,
+    tidyShapes: true,
     listenAfterDone: false,
     autoSendSingle: true,
     kitWindow: true,
@@ -258,8 +261,18 @@ export function createFakeBridge(): Bridge {
   let pickerSession: string | undefined
   const seenNoticeIds = new Set<string>()
 
+  let drawing = false
+
   function emitRecording(): void {
-    emit('recording.changed', { phase, pointCount })
+    if (phase !== 'recording') drawing = false
+    emit('recording.changed', drawing ? { phase, pointCount, drawing } : { phase, pointCount })
+  }
+
+  function setDrawing(on: boolean): void {
+    const next = on && phase === 'recording'
+    if (next === drawing) return
+    drawing = next
+    emitRecording()
   }
 
   function pickerChoices(): PickerChoice[] {
@@ -469,7 +482,7 @@ export function createFakeBridge(): Bridge {
       emitRecording()
       return { cancelled: true }
     },
-    'recording.get': () => ({ phase, points: pointCount, ...(startedAt === undefined || phase !== 'recording' ? {} : { startedAt }) }),
+    'recording.get': () => ({ phase, points: pointCount, ...(drawing && phase === 'recording' ? { drawing } : {}), ...(startedAt === undefined || phase !== 'recording' ? {} : { startedAt }) }),
     'picker.get': () => pickerSnapshot(),
     'picker.pick': (params) => {
       if (phase !== 'picking') throw new BridgeError('not_found', 'No picker is open.')
@@ -564,6 +577,7 @@ export function createFakeBridge(): Bridge {
     sent: (data) => emit('route.sent', data),
     hint: (data) => emit('hint.show', data),
     showLog: (data) => emit('autolog.show', data ?? {}),
+    draw: (on) => setDrawing(on),
   }
 
   return {

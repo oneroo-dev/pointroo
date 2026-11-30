@@ -44,7 +44,10 @@ final class AppState: ObservableObject {
     /// The coding agents found on this Mac, while the first-run question is open.
     @Published var askAgents: [String] = []
 
+    /// True while Option is held during a recording (F3, draw on screen): the pill says "Drawing - let go to keep".
+    @Published var drawing = false
     private var recorder: Recorder?
+    private var drawController: DrawController?
     var onRecordingChanged: ((Bool) -> Void)?
     /// The pill's frame in global top-left points: clicks there are not points.
     var ownUI: (() -> CGRect?)?
@@ -110,9 +113,21 @@ final class AppState: ObservableObject {
             return
         }
         recorder = r
+        startDrawing(for: r)
         phase = .recording(Date())
         if !listening { Sounds.play("start") }
         onRecordingChanged?(true)
+    }
+
+    /// Option and drag draws on the screen while this recording runs. The marks go into the recording when it stops.
+    private func startDrawing(for recorder: Recorder) {
+        let controller = DrawController(now: { [weak recorder] in recorder?.elapsed ?? 0 },
+                                        tidy: { Prefs.tidyShapes },
+                                        readElement: { DrawController.elementUnderOverlay($0) })
+        controller.onDrawingChanged = { [weak self] down in self?.drawing = down }
+        recorder.isDrawing = { [weak controller] in controller?.optionDown ?? false }
+        drawController = controller
+        controller.start()
     }
 
     /// Esc while recording: stop and keep nothing.
@@ -126,6 +141,9 @@ final class AppState: ObservableObject {
         _ = listenWindow.escape()
         stopListenTimer()
         recorder = nil
+        drawController?.cancel()
+        drawController = nil
+        drawing = false
         r.cancel()
         pointCount = 0
         phase = .idle
@@ -157,6 +175,11 @@ final class AppState: ObservableObject {
         listenWindow.userTookOver()
         stopListenTimer()
         recorder = nil
+        // The overlay goes at once; the marks are kept and saved with the recording.
+        let drawn = drawController
+        drawn?.finish()
+        drawController = nil
+        drawing = false
         phase = .processing
         Sounds.play("done")
         pointCount = 0
@@ -165,6 +188,7 @@ final class AppState: ObservableObject {
         practiceNext = false
         FloatingWatcher.openReadWindow()
         Task {
+            if let drawn { r.marks = await drawn.marksWhenRead() }
             let dir = await r.stop()
             FloatingWatcher.openReadWindow()
             if practice { Practice.mark(dir) }

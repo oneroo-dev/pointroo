@@ -165,6 +165,36 @@ final class KeyGestureTests: XCTestCase {
         XCTAssertEqual(gesture.controlUp(at: 1.0), [])
     }
 
+    func testHoldEndsWhenControlIsReleasedWhileOptionIsStillDown() {
+        var gesture = KeyGesture()
+        XCTAssertEqual(gesture.modifiersChanged(controlDown: true, othersDown: false, holdToTalk: true, at: 0), [])
+        XCTAssertEqual(gesture.holdElapsed(at: 0.5), [.holdStart])
+        // Option goes down while Control is held: nothing changes.
+        XCTAssertEqual(gesture.modifiersChanged(controlDown: true, othersDown: true, holdToTalk: true, at: 1), [])
+        XCTAssertTrue(gesture.isHolding)
+        // Control comes up, Option is still down: the talk ends now.
+        XCTAssertEqual(gesture.modifiersChanged(controlDown: false, othersDown: true, holdToTalk: true, at: 2), [.holdEnd])
+        XCTAssertFalse(gesture.isHolding)
+        // Option comes up later: no second end.
+        XCTAssertEqual(gesture.modifiersChanged(controlDown: false, othersDown: false, holdToTalk: true, at: 3), [])
+    }
+
+    func testOptionAloneOrOptionBeforeControlNeverStartsAHoldOrATap() {
+        var gesture = KeyGesture()
+        XCTAssertEqual(gesture.modifiersChanged(controlDown: false, othersDown: true, holdToTalk: true, at: 0), [])
+        XCTAssertEqual(gesture.modifiersChanged(controlDown: true, othersDown: true, holdToTalk: true, at: 0.1), [])
+        XCTAssertEqual(gesture.holdElapsed(at: 1), [])
+        XCTAssertEqual(gesture.modifiersChanged(controlDown: false, othersDown: false, holdToTalk: true, at: 1.1), [])
+    }
+
+    func testModifierChangesKeepTheTapsAndHoldsOfPlainControl() {
+        var gesture = KeyGesture()
+        XCTAssertEqual(gesture.modifiersChanged(controlDown: true, othersDown: false, holdToTalk: false, at: 0), [])
+        XCTAssertEqual(gesture.modifiersChanged(controlDown: false, othersDown: false, holdToTalk: false, at: 0.1), [])
+        XCTAssertEqual(gesture.modifiersChanged(controlDown: true, othersDown: false, holdToTalk: false, at: 0.2), [])
+        XCTAssertEqual(gesture.modifiersChanged(controlDown: false, othersDown: false, holdToTalk: false, at: 0.3), [.toggle])
+    }
+
     func testHoldToTalkDefaultsOff() {
         let key = "holdToTalk"
         let saved = UserDefaults.standard.object(forKey: key)

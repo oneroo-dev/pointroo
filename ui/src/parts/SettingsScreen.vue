@@ -114,6 +114,7 @@ const emit = defineEmits<{
 const recordingRows: FlagRow[] = [
   { key: 'doubleControl', label: 'Control twice starts and stops', fallback: true },
   { key: 'holdToTalk', label: 'Hold to talk', fallback: false },
+  { key: 'tidyShapes', label: 'Tidy circles and arrows', description: 'Option and drag draws on the screen.', fallback: true },
   { key: 'sounds', label: 'Sounds', fallback: true },
 ]
 
@@ -240,7 +241,7 @@ function onLanguage(value: string | undefined): void {
       <SetupChecklist v-if="setupRows !== undefined && setupRows.length > 0" :rows="setupRows" @action="(rowId) => emit('setupAction', rowId)" />
 
       <RooSettingsGroup title="Recording">
-        <RooSettingRow v-for="row in recordingRows" :key="row.key" :label="row.label">
+        <RooSettingRow v-for="row in recordingRows" :key="row.key" :label="row.label" :description="row.description">
           <RooSwitch :model-value="flagValue(row)" :disabled="loading" :aria-label="row.label" @update:model-value="(value) => onFlag(row, value)" />
         </RooSettingRow>
         <RooSettingRow label="Language">

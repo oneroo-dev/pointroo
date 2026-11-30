@@ -2,9 +2,9 @@ import Foundation
 import CoreGraphics
 
 /// Global screen coordinates use the top-left origin of the primary display (as Accessibility and CGDisplayBounds do).
-struct Pt: Codable { var x: Double; var y: Double }
+struct Pt: Codable, Equatable { var x: Double; var y: Double }
 
-struct Rect: Codable {
+struct Rect: Codable, Equatable {
     var x: Double; var y: Double; var w: Double; var h: Double
     init(_ r: CGRect) { x = r.origin.x; y = r.origin.y; w = r.width; h = r.height }
     var cg: CGRect { CGRect(x: x, y: y, width: w, height: h) }
@@ -18,7 +18,7 @@ struct Frame: Codable {
     var reason: String        // start, point, click, interval
 }
 
-struct Element: Codable {
+struct Element: Codable, Equatable {
     var role: String?
     var subrole: String?
     var title: String?
@@ -80,6 +80,8 @@ struct SessionEvents: Codable {
     var samples: [Sample]
     var points: [PointEvent]
     var frames: [Frame]
+    /// Marks drawn on screen with Option held (F3). Missing in older recordings.
+    var marks: [Mark]? = nil
 }
 
 struct Word: Codable { var text: String; var start: Double; var end: Double }
