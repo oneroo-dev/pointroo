@@ -19,6 +19,7 @@ enum AXProbe {
         guard AXUIElementCopyElementAtPosition(system, Float(p.x), Float(p.y), &hit) == .success, let el = hit else {
             return (nil, nil, nil)
         }
+        let redactSecrets = Prefs.redactSecrets
         var path: [String] = []
         var window: String?
         var url: String?
@@ -27,26 +28,54 @@ enum AXProbe {
         while let c = cur, depth < 12 {
             let role = string(c, kAXRoleAttribute) ?? "?"
             let name = string(c, kAXTitleAttribute) ?? string(c, kAXDescriptionAttribute) ?? string(c, kAXIdentifierAttribute)
-            path.insert(name.map { "\(role) '\(clip($0, 60))'" } ?? role, at: 0)
-            if role == kAXWindowRole, window == nil { window = string(c, kAXTitleAttribute) }
-            if role == "AXWebArea", url == nil { url = urlString(c) }
+            path.insert(name.map { "\(role) '\(clip(safeText($0, redactSecrets: redactSecrets), 60))'" } ?? role, at: 0)
+            if role == kAXWindowRole, window == nil { window = string(c, kAXTitleAttribute).map { safeText($0, redactSecrets: redactSecrets) } }
+            if role == "AXWebArea", url == nil { url = urlString(c).map { safeText($0, redactSecrets: redactSecrets) } }
             cur = parent(of: c)
             depth += 1
         }
         let web = Element.cleanWebAttributes(identifier: string(el, "AXDOMIdentifier"), classes: stringList(el, "AXDOMClassList"))
+        let elementRole = string(el, kAXRoleAttribute)
+        let elementSubrole = string(el, kAXSubroleAttribute)
+        let texts = safeTexts(role: elementRole, subrole: elementSubrole,
+                              title: string(el, kAXTitleAttribute), label: string(el, kAXDescriptionAttribute),
+                              value: isSecureField(role: elementRole, subrole: elementSubrole) ? nil : string(el, kAXValueAttribute),
+                              help: string(el, kAXHelpAttribute), redactSecrets: redactSecrets)
         let e = Element(
-            role: string(el, kAXRoleAttribute),
-            subrole: string(el, kAXSubroleAttribute),
-            title: string(el, kAXTitleAttribute).map { clip($0, 200) },
-            label: string(el, kAXDescriptionAttribute).map { clip($0, 200) },
-            value: string(el, kAXValueAttribute).map { clip($0, 400) },
-            help: string(el, kAXHelpAttribute).map { clip($0, 200) },
+            role: elementRole,
+            subrole: elementSubrole,
+            title: texts.title.map { clip($0, 200) },
+            label: texts.label.map { clip($0, 200) },
+            value: texts.value.map { clip($0, 400) },
+            help: texts.help.map { clip($0, 200) },
             identifier: string(el, kAXIdentifierAttribute),
             frame: frame(el).map(Rect.init),
             path: path,
             domIdentifier: web.identifier,
             domClasses: web.classes)
         return (e, window, url)
+    }
+
+    static let secureFieldName = "AXSecureTextField"
+
+    static func isSecureField(role: String?, subrole: String?) -> Bool {
+        role == secureFieldName || subrole == secureFieldName
+    }
+
+    /// Text that came from the screen, with secrets replaced when the setting is on.
+    static func safeText(_ text: String, redactSecrets: Bool) -> String {
+        redactSecrets ? Redact.redactText(text) : text
+    }
+
+    /// The text fields of an element as they may be saved. The value of a secure field is never kept, whatever the setting.
+    /// Runs on the full text, before it is cut short, so a secret is not cut in half and missed.
+    static func safeTexts(role: String?, subrole: String?, title: String?, label: String?, value: String?, help: String?,
+                          redactSecrets: Bool) -> (title: String?, label: String?, value: String?, help: String?) {
+        let keptValue = isSecureField(role: role, subrole: subrole) ? nil : value
+        return (title.map { safeText($0, redactSecrets: redactSecrets) },
+                label.map { safeText($0, redactSecrets: redactSecrets) },
+                keptValue.map { safeText($0, redactSecrets: redactSecrets) },
+                help.map { safeText($0, redactSecrets: redactSecrets) })
     }
 
     private static func parent(of e: AXUIElement) -> AXUIElement? {
