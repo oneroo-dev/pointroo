@@ -10,7 +10,7 @@ Thanks for wanting to help. Point and Yap is small on purpose: it should stay si
 
 ## Build and test
 
-You need macOS 26 and Xcode 26 (Swift 6.2 or later).
+To build you need Xcode 26 (Swift 6.2 or later), which has the macOS 26 SDK. The app itself runs on macOS 14 or later.
 
 ```bash
 swift build

@@ -11,7 +11,7 @@ fail() { say "Point and Yap: $*" >&2; exit 1; }
 [ "$(uname -s)" = "Darwin" ] || fail "this is a Mac app."
 [ "$(uname -m)" = "arm64" ] || fail "it needs a Mac with Apple silicon."
 major=$(sw_vers -productVersion | cut -d. -f1)
-[ "$major" -ge 26 ] || fail "it needs macOS 26 or later (this Mac has $(sw_vers -productVersion))."
+[ "$major" -ge 14 ] || fail "it needs macOS 14 or later (this Mac has $(sw_vers -productVersion))."
 
 tmp=$(mktemp -d)
 mnt="$tmp/mnt"

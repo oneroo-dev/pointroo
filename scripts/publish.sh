@@ -48,7 +48,7 @@ cat > site/public/appcast.xml <<XML
       <pubDate>$(LC_ALL=C date -u "+%a, %d %b %Y %H:%M:%S +0000")</pubDate>
       <sparkle:version>$BUILD</sparkle:version>
       <sparkle:shortVersionString>$VERSION</sparkle:shortVersionString>
-      <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
       <sparkle:releaseNotesLink>https://github.com/mfmaur/pointandyap/releases/tag/$TAG</sparkle:releaseNotesLink>
       <enclosure url="https://github.com/mfmaur/pointandyap/releases/download/$TAG/PointAndYap.dmg" $SIG type="application/octet-stream"/>
     </item>
