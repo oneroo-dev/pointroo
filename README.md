@@ -15,7 +15,7 @@ next to Point and Yap without touching it. On top of the original it adds:
 
 ## Install
 
-Requires macOS 26 or later and a Mac with Apple silicon. Pointroo has no download yet, so you build it:
+Requires macOS 14 (Sonoma) or later and a Mac with Apple silicon. Pointroo has no download yet, so you build it:
 
 ```bash
 bash scripts/build.sh
@@ -113,8 +113,9 @@ works with the command above, and any agent with a shell can use `--items` and `
 --scope user`, the `[mcp_servers.pointroo]` table in `~/.codex/config.toml`, `pointroo` in `~/.cursor/mcp.json`, and the
 `pointroo` links in `~/.claude/skills` and `~/.agents/skills`. Recordings are in `~/Pointroo`.
 
-**Does it work on older Macs or Intel?** Not yet. Only speech-to-text needs macOS 26 (SpeechAnalyzer, Apple's on-device
-model with word timings, which lines up each word with where the cursor was).
+**Does it work on older Macs or Intel?** It works on macOS 14 (Sonoma) and later. On macOS 26 it uses Apple's newest
+on-device speech engine. On 14 and 15 it uses Apple's older on-device engine, so word timings are slightly less exact (the
+timings line up each word with where the cursor was). Intel Macs are not supported, only Apple silicon.
 
 **Can I build it myself?** Yes: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md). `swift test` runs the tests over a synthetic
 recording.

@@ -3,12 +3,34 @@ import CoreMedia
 import Foundation
 import Speech
 
-/// On-device transcription of a finished recording with word time ranges (SpeechAnalyzer, macOS 26).
+/// On-device transcription of a finished recording with word time ranges.
+/// macOS 26 and later: SpeechAnalyzer (Apple's newer on-device model, downloaded once).
+/// macOS 14 and 15: SFSpeechRecognizer with on-device recognition only (no model download API; word timings are a bit less exact).
 enum Transcriber {
     enum Failure: Error, CustomStringConvertible {
         case noLocale(String)
+        case notAuthorized
         var description: String {
-            switch self { case .noLocale(let id): return "no on-device speech model for \(id)" }
+            switch self {
+            case .noLocale(let id): return "no on-device speech model for \(id)"
+            case .notAuthorized: return "speech recognition is not allowed: turn it on for Pointroo in System Settings, Privacy & Security, Speech Recognition"
+            }
+        }
+    }
+
+    /// One recognized piece of speech, as the older engine reports it (a plain copy of SFTranscriptionSegment).
+    struct RecognizedSegment: Equatable {
+        var text: String
+        var start: TimeInterval
+        var duration: TimeInterval
+    }
+
+    /// Turns the older engine's segments into words: text trimmed, empty ones skipped, end = start + duration, order kept.
+    static func words(fromSegments segments: [RecognizedSegment]) -> [Word] {
+        segments.compactMap { segment in
+            let text = segment.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !text.isEmpty else { return nil }
+            return Word(text: text, start: round3(segment.start), end: round3(segment.start + segment.duration))
         }
     }
 
@@ -62,12 +84,27 @@ enum Transcriber {
 
     static let prewarmGate = PrewarmGate()
 
-    /// At launch: starts the same model download the first recording would, so that recording does not wait or fail.
-    /// Once per locale. Log lines only.
+    /// At launch: on macOS 26 starts the same model download the first recording would, so that recording does not wait or fail.
+    /// On macOS 14 and 15 only checks that on-device recognition exists for the language. Once per locale. Log lines only.
     static func prewarm(locale wanted: Locale = wantedLocale, gate: PrewarmGate = prewarmGate,
                         log: (String) -> Void = { NSLog("pointroo: \($0)") }) async {
         guard gate.claim(wanted.identifier) else { return }
         gate.set(.checking)
+        if #available(macOS 26, *) {
+            await prewarmWithAnalyzer(locale: wanted, gate: gate, log: log)
+        } else {
+            guard let recognizer = SFSpeechRecognizer(locale: wanted), recognizer.supportsOnDeviceRecognition else {
+                log("speech: no on-device recognition for \(wanted.identifier)")
+                gate.set(.failed)
+                return
+            }
+            log("speech: on-device recognition is available for \(wanted.identifier)")
+            gate.set(.ready)
+        }
+    }
+
+    @available(macOS 26, *)
+    private static func prewarmWithAnalyzer(locale wanted: Locale, gate: PrewarmGate, log: (String) -> Void) async {
         guard let locale = await SpeechTranscriber.supportedLocale(equivalentTo: wanted) else {
             log("speech model: no on-device model for \(wanted.identifier)")
             gate.set(.failed)
@@ -98,6 +135,14 @@ enum Transcriber {
     }
 
     static func words(from audio: URL, locale wanted: Locale = wantedLocale, hints: [String] = projectHints()) async throws -> [Word] {
+        if #available(macOS 26, *) {
+            return try await wordsWithAnalyzer(from: audio, locale: wanted, hints: hints)
+        }
+        return try await wordsWithRecognizer(from: audio, locale: wanted, hints: hints)
+    }
+
+    @available(macOS 26, *)
+    private static func wordsWithAnalyzer(from audio: URL, locale wanted: Locale, hints: [String]) async throws -> [Word] {
         guard let locale = await SpeechTranscriber.supportedLocale(equivalentTo: wanted) else {
             throw Failure.noLocale(wanted.identifier)
         }
@@ -131,5 +176,55 @@ enum Transcriber {
             await analyzer.cancelAndFinishNow()
         }
         return try await collect.value
+    }
+
+    /// Resumes a continuation once, whatever the callback does afterwards.
+    private final class OnceResumer: @unchecked Sendable {
+        private let lock = NSLock()
+        private var finished = false
+        private let continuation: CheckedContinuation<[Word], Error>
+
+        init(_ continuation: CheckedContinuation<[Word], Error>) { self.continuation = continuation }
+
+        func finish(_ result: Result<[Word], Error>) {
+            lock.lock()
+            let first = !finished
+            finished = true
+            lock.unlock()
+            if first { continuation.resume(with: result) }
+        }
+    }
+
+    /// macOS 14 and 15: the older engine, on this Mac only (recordings never leave it).
+    private static func wordsWithRecognizer(from audio: URL, locale wanted: Locale, hints: [String]) async throws -> [Word] {
+        guard let recognizer = SFSpeechRecognizer(locale: wanted), recognizer.supportsOnDeviceRecognition else {
+            throw Failure.noLocale(wanted.identifier)
+        }
+        let status = await withCheckedContinuation { (continuation: CheckedContinuation<SFSpeechRecognizerAuthorizationStatus, Never>) in
+            SFSpeechRecognizer.requestAuthorization { continuation.resume(returning: $0) }
+        }
+        guard status == .authorized else { throw Failure.notAuthorized }
+
+        let request = SFSpeechURLRecognitionRequest(url: audio)
+        request.requiresOnDeviceRecognition = true
+        request.shouldReportPartialResults = false
+        request.contextualStrings = hints
+
+        var task: SFSpeechRecognitionTask?
+        let words = try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<[Word], Error>) in
+            let resumer = OnceResumer(continuation)
+            task = recognizer.recognitionTask(with: request) { result, error in
+                if let error {
+                    resumer.finish(.failure(error))
+                } else if let result, result.isFinal {
+                    let segments = result.bestTranscription.segments.map {
+                        RecognizedSegment(text: $0.substring, start: $0.timestamp, duration: $0.duration)
+                    }
+                    resumer.finish(.success(words(fromSegments: segments)))
+                }
+            }
+        }
+        withExtendedLifetime((task, recognizer)) {}
+        return words
     }
 }

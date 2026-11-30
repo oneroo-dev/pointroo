@@ -3,7 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "PointAndYap",
-    platforms: [.macOS("26.0")],
+    platforms: [.macOS("14.0")],
     dependencies: [
         // Updates: checks pointandyap.com/appcast.xml, downloads in the background, verifies the EdDSA signature.
         .package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.9.6"),
