@@ -56,7 +56,7 @@ export function createStore(bridge: Bridge, options: StoreOptions = {}) {
   const bridgeProjects = ref<BridgeProject[]>([])
   const questions = ref<BridgeQuestion[]>([])
   const status = ref<BridgeAppStatus | undefined>(undefined)
-  const recording = reactive<{ phase: RecordingPhase; pointCount: number; startedAt: string | undefined }>({ phase: 'idle', pointCount: 0, startedAt: undefined })
+  const recording = reactive<{ phase: RecordingPhase; pointCount: number; startedAt: string | undefined; drawing?: boolean }>({ phase: 'idle', pointCount: 0, startedAt: undefined })
   /** The open project picker, or null while it is closed. */
   const picker = ref<OpenPicker | null>(null)
   const notices = ref<Notice[]>([])
@@ -386,6 +386,7 @@ export function createStore(bridge: Bridge, options: StoreOptions = {}) {
       bridge.on('recording.changed', (data) => {
         recording.phase = data.phase
         recording.pointCount = data.pointCount
+        recording.drawing = data.drawing === true
         if (data.phase === 'recording') {
           clearSent()
           void loadRecordingState().catch(() => undefined)
@@ -439,6 +440,7 @@ export function createStore(bridge: Bridge, options: StoreOptions = {}) {
     const snapshot = await bridge.call('recording.get', {})
     recording.phase = snapshot.phase
     recording.pointCount = snapshot.points
+    recording.drawing = snapshot.drawing === true
     recording.startedAt = snapshot.startedAt
   }
 

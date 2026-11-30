@@ -200,6 +200,7 @@ export type SettingKey =
   | 'connectAgents'
   | 'showNoSpeech'
   | 'holdToTalk'
+  | 'tidyShapes'
   | 'listenAfterDone'
   | 'autoSendSingle'
   | 'kitWindow'
@@ -282,6 +283,8 @@ export interface RecordingSnapshot {
   /** ISO date, only while recording. */
   startedAt?: string
   points: number
+  /** True while Option is held during a recording (drawing on the screen). Left out otherwise. */
+  drawing?: boolean
   /** The last few spoken words, when the app has them. */
   words?: string[]
 }
@@ -395,7 +398,7 @@ export interface RouteSent {
 export interface BridgeEvents {
   'items.changed': { count: number; open: number; inProgress: number }
   'questions.changed': { count: number }
-  'recording.changed': { phase: RecordingPhase; pointCount: number }
+  'recording.changed': { phase: RecordingPhase; pointCount: number; drawing?: boolean }
   'picker.changed': { open: boolean; session?: string }
   'notices.changed': { count: number }
   'route.sent': RouteSent

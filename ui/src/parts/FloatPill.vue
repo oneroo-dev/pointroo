@@ -5,14 +5,22 @@ import { RooIconButton } from '@roo/kit/controls'
 import { RooIcon, RooProgressRing } from '@roo/kit'
 import FloatingSurface from './FloatingSurface.vue'
 
-defineProps<{ phase: 'recording' | 'processing'; elapsed: string; points: number }>()
+import { drawingHint, drawingText } from '../floatModel'
+
+defineProps<{ phase: 'recording' | 'processing'; elapsed: string; points: number; drawing?: boolean }>()
 
 const emit = defineEmits<{ stop: []; cancel: [] }>()
 </script>
 
 <template>
   <FloatingSurface pill class="pill" role="status" :aria-label="phase === 'recording' ? 'Recording' : 'Writing it up'">
-    <template v-if="phase === 'recording'">
+    <template v-if="phase === 'recording' && drawing === true">
+      <span class="dot drawing-dot" aria-hidden="true" />
+      <span class="text">{{ drawingText }}</span>
+      <span class="spacer" />
+      <span class="points">{{ drawingHint }}</span>
+    </template>
+    <template v-else-if="phase === 'recording'">
       <span class="dot roo-move-breathe" aria-hidden="true" />
       <span class="roo-visually-hidden">Recording</span>
       <span class="time">{{ elapsed }}</span>
@@ -45,6 +53,15 @@ const emit = defineEmits<{ stop: []; cancel: [] }>()
   flex: none;
   border-radius: var(--roo-p-radius-pill);
   background: var(--roo-danger);
+}
+
+.drawing-dot {
+  background: var(--p-gold, #f2c14e);
+}
+
+.spacer {
+  flex: 1 1 auto;
+  min-width: var(--roo-space-group);
 }
 
 .time {

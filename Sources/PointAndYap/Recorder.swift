@@ -31,9 +31,17 @@ final class Recorder {
     /// The microphone level (RMS, 0 to 1) about 20 times a second, on the main actor.
     var onLevel: ((Float) -> Void)?
 
+    /// True while the user draws with Option held (F3): a drag then is a mark, not a click point.
+    var isDrawing: (() -> Bool)?
+    /// The marks of this recording, set by the caller just before `stop` (they are saved in events.json).
+    var marks: [Mark] = []
+
     init() { dir = Paths.newSession() }
 
     private var now: Double { Date().timeIntervalSince(t0) }
+
+    /// Seconds since the recording started: the time offset of a mark.
+    var elapsed: Double { now }
 
     /// The cursor in global top-left coordinates.
     static func cursor() -> CGPoint {
@@ -60,7 +68,7 @@ final class Recorder {
         let down = NSEvent.pressedMouseButtons != 0
         samples.append(Sample(t: round3(t), x: round1(p.x), y: round1(p.y), down: down))
 
-        if down && !wasDown { addPoint(kind: "click", at: p, t: t) }
+        if down && !wasDown && !(isDrawing?() ?? false) { addPoint(kind: "click", at: p, t: t) }
         wasDown = down
 
         if hypot(p.x - anchor.x, p.y - anchor.y) > Self.restRadius {
@@ -138,7 +146,7 @@ final class Recorder {
         let known = Set(frames.map(\.file))
         for i in points.indices where points[i].frame.map({ !known.contains($0) }) ?? false { points[i].frame = nil }
         let events = SessionEvents(started: t0, duration: round3(duration), samples: samples, points: points,
-                                   frames: frames.sorted { $0.t < $1.t })
+                                   frames: frames.sorted { $0.t < $1.t }, marks: marks.isEmpty ? nil : marks)
         if let data = try? JSONEncoder.pretty.encode(events) {
             try? data.write(to: dir.appendingPathComponent("events.json"))
         }

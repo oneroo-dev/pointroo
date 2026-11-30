@@ -181,6 +181,7 @@ export function createFakeBridge(): Bridge {
     connectAgents: false,
     showNoSpeech: false,
     holdToTalk: false,
+    tidyShapes: true,
     listenAfterDone: false,
     autoSendSingle: true,
     kitWindow: true,

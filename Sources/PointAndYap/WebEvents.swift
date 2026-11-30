@@ -6,6 +6,8 @@ struct RecordingSnapshot: Equatable {
     var startedAt: Date?
     var points: Int
     var words: [String] = []
+    /// True while Option is held during a recording (F3): the pill says "Drawing".
+    var drawing = false
 }
 
 /// What picker.get reports: the open project picker. `countdown` is the seconds left before it skips by itself.
@@ -31,7 +33,7 @@ struct WebEvents {
     private var itemSignature: [String]?
     private var questionIdentifiers: [String]?
     private var noticeIdentifiers: [String]?
-    private var recordingState: (phase: String, pointCount: Int)?
+    private var recordingState: (phase: String, pointCount: Int, drawing: Bool)?
     private var routedSessions: Set<String>?
 
     private var lastStatus: AppStatus?
@@ -120,9 +122,12 @@ struct WebEvents {
     }
 
     /// `recording.changed` {phase: "idle" | "recording" | "processing" | "picking", pointCount} when the phase or the point count changed.
-    mutating func recording(phase: String, pointCount: Int) -> [Event] {
-        if let last = recordingState, last.phase == phase, last.pointCount == pointCount { return [] }
-        recordingState = (phase: phase, pointCount: pointCount)
-        return [(name: "recording.changed", data: ["phase": phase, "pointCount": pointCount])]
+    /// `drawing: true` is added only while Option is held during a recording; when it is left out the page reads false.
+    mutating func recording(phase: String, pointCount: Int, drawing: Bool = false) -> [Event] {
+        if let last = recordingState, last.phase == phase, last.pointCount == pointCount, last.drawing == drawing { return [] }
+        recordingState = (phase: phase, pointCount: pointCount, drawing: drawing)
+        var data: [String: Any] = ["phase": phase, "pointCount": pointCount]
+        if drawing { data["drawing"] = true }
+        return [(name: "recording.changed", data: data)]
     }
 }

@@ -64,6 +64,10 @@ final class DoubleControl {
         } else if mods.isEmpty {
             cancelTimer()
             handle(gesture.controlUp(at: time))
+        } else if gesture.isHolding, !mods.contains(.control) {
+            // Hold to talk: Control went up while Option (drawing) is still down. The talk ends with Control, not with Option.
+            cancelTimer()
+            handle(gesture.controlUp(at: time))
         } else {
             cancelTimer()
             gesture.otherInput(at: time)

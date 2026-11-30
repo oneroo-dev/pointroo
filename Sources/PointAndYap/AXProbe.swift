@@ -12,11 +12,28 @@ enum AXProbe {
 
     private static let system = AXUIElementCreateSystemWide()
 
-    static func element(at p: CGPoint) -> (Element?, window: String?, url: String?) {
+    /// The element under the point of the window in front that is not Pointroo's own (the drawing overlay sits on top while Option
+    /// is held, so the system-wide lookup would find the overlay). Asks the owner of that window directly.
+    static func elementIgnoringOwnWindows(at p: CGPoint) -> Element? {
+        guard trusted else { return nil }
+        let own = ProcessInfo.processInfo.processIdentifier
+        let list = (CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]) ?? []
+        for info in list {
+            guard let pid = info[kCGWindowOwnerPID as String] as? Int32, pid != own,
+                  (info[kCGWindowAlpha as String] as? Double ?? 1) > 0,
+                  let boundsDictionary = info[kCGWindowBounds as String] as? NSDictionary,
+                  let bounds = CGRect(dictionaryRepresentation: boundsDictionary), bounds.contains(p) else { continue }
+            return element(at: p, in: AXUIElementCreateApplication(pid)).0
+        }
+        return nil
+    }
+
+    static func element(at p: CGPoint, in root: AXUIElement? = nil) -> (Element?, window: String?, url: String?) {
         guard trusted else { return (nil, nil, nil) }
-        AXUIElementSetMessagingTimeout(system, 0.25)
+        let lookup = root ?? system
+        AXUIElementSetMessagingTimeout(lookup, 0.25)
         var hit: AXUIElement?
-        guard AXUIElementCopyElementAtPosition(system, Float(p.x), Float(p.y), &hit) == .success, let el = hit else {
+        guard AXUIElementCopyElementAtPosition(lookup, Float(p.x), Float(p.y), &hit) == .success, let el = hit else {
             return (nil, nil, nil)
         }
         var path: [String] = []

@@ -204,7 +204,7 @@ import Foundation
 /// Question: {id, project, agent, text, choices: [string], asked: seconds since 1970}
 ///   A key with no value is left out (an empty choices list is an empty array).
 ///
-/// Settings keys: sounds, doubleControl, escCancels, redactSecrets, connectAgents, showNoSpeech, holdToTalk, listenAfterDone, kitWindow, kitFloating, autoSendSingle (all bool; autoSendSingle and kitFloating are on when never set);
+/// Settings keys: sounds, doubleControl, escCancels, redactSecrets, connectAgents, showNoSpeech, holdToTalk, tidyShapes, listenAfterDone, kitWindow, kitFloating, autoSendSingle (all bool; autoSendSingle, kitFloating and tidyShapes are on when never set);
 /// locale (string, one of the ids in Prefs.languages).
 /// Auto-start (A1; see AutoStart): autoStartAgent (string "off" | "claude", default "off"), autoStartModel ("sonnet" | "opus" | "fable", default "sonnet"),
 /// autoStartEffort ("low" | "medium" | "high" | "xhigh" | "max", default "medium"), autoStartBudget (number of dollars per run, 0.5 to 20, default 2),
@@ -238,6 +238,7 @@ final class WebBridge {
         ("connectAgents", .flag(defaultValue: false)),
         ("showNoSpeech", .flag(defaultValue: false)),
         ("holdToTalk", .flag(defaultValue: false)),
+        ("tidyShapes", .flag(defaultValue: true)),
         ("listenAfterDone", .flag(defaultValue: false)),
         ("kitWindow", .flag(defaultValue: true)),
         ("kitFloating", .flag(defaultValue: true)),
@@ -785,6 +786,7 @@ final class WebBridge {
         var out: [String: Any] = ["phase": snapshot.phase, "points": snapshot.points]
         if let startedAt = snapshot.startedAt { out["startedAt"] = ISO8601DateFormatter().string(from: startedAt) }
         if !snapshot.words.isEmpty { out["words"] = snapshot.words }
+        if snapshot.drawing { out["drawing"] = true }
         return out
     }
 

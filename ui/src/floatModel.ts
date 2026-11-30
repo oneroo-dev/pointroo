@@ -26,7 +26,13 @@ export interface PillView {
   phase: 'recording' | 'processing'
   elapsed: string
   points: number
+  /** Only present (true) while Option is held during a recording: the pill shows "Drawing - let go to keep". */
+  drawing?: boolean
 }
+
+/** What the pill says while the user draws, and the key hint on its right. */
+export const drawingText = 'Drawing - let go to keep'
+export const drawingHint = 'Option Z undo'
 
 /** "0:12": minutes and seconds since the recording started. */
 export function elapsedText(startedAt: string | undefined, nowMilliseconds: number): string {
@@ -42,12 +48,17 @@ export function elapsedText(startedAt: string | undefined, nowMilliseconds: numb
  * so while processing the last count seen while recording is shown.
  */
 export function pillView(
-  recording: { phase: RecordingPhase; pointCount: number; startedAt: string | undefined },
+  recording: { phase: RecordingPhase; pointCount: number; startedAt: string | undefined; drawing?: boolean },
   nowMilliseconds: number,
   lastPoints: number,
 ): PillView | undefined {
   if (recording.phase === 'recording') {
-    return { phase: 'recording', elapsed: elapsedText(recording.startedAt, nowMilliseconds), points: recording.pointCount }
+    return {
+      phase: 'recording',
+      elapsed: elapsedText(recording.startedAt, nowMilliseconds),
+      points: recording.pointCount,
+      ...(recording.drawing === true ? { drawing: true } : {}),
+    }
   }
   if (recording.phase === 'processing') {
     return { phase: 'processing', elapsed: '0:00', points: recording.pointCount > 0 ? recording.pointCount : lastPoints }

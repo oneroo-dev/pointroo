@@ -13,6 +13,8 @@ import {
   autoRunNoticeTitle,
   currentNotice,
   doneNoticeNote,
+  drawingHint,
+  drawingText,
   elapsedText,
   maxChoices,
   noticeChoices,
@@ -88,6 +90,19 @@ describe('pill', () => {
     const now = Date.parse('2026-11-24T09:00:12Z')
     const view = pillView({ phase: 'recording', pointCount: 3, startedAt: '2026-11-24T09:00:00Z' }, now, 0)
     expect(view).toEqual({ phase: 'recording', elapsed: '0:12', points: 3 })
+  })
+
+  it('it_marks_the_pill_as_drawing_only_while_the_app_says_so', () => {
+    const now = Date.parse('2026-11-24T09:00:12Z')
+    const started = '2026-11-24T09:00:00Z'
+    expect(pillView({ phase: 'recording', pointCount: 3, startedAt: started, drawing: true }, now, 0)).toEqual({ phase: 'recording', elapsed: '0:12', points: 3, drawing: true })
+    expect(pillView({ phase: 'recording', pointCount: 3, startedAt: started, drawing: false }, now, 0)).toEqual({ phase: 'recording', elapsed: '0:12', points: 3 })
+    expect(pillView({ phase: 'processing', pointCount: 3, startedAt: undefined, drawing: true }, 0, 0)?.drawing).toBeUndefined()
+  })
+
+  it('it_says_drawing_and_the_undo_key', () => {
+    expect(drawingText).toBe('Drawing - let go to keep')
+    expect(drawingHint).toBe('Option Z undo')
   })
 
   it('it_shows_making_items_with_the_last_points_when_the_app_reports_zero', () => {
