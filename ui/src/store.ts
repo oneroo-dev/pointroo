@@ -692,6 +692,10 @@ export function createStore(bridge: Bridge, options: StoreOptions = {}) {
     return act(() => bridge.call('items.reopen', { id: itemId }), 'Open again')
   }
 
+  function wakeAgain(itemId: string): Promise<void> {
+    return act(() => bridge.call('wake.again', { id: itemId }), 'Waking again')
+  }
+
   async function trash(itemId: string): Promise<void> {
     await act(() => bridge.call('items.trash', { id: itemId }), 'Moved to Trash')
     if (selectedId.value === itemId) selectedId.value = undefined
@@ -959,6 +963,7 @@ export function createStore(bridge: Bridge, options: StoreOptions = {}) {
     undo,
     done,
     reopen,
+    wakeAgain,
     trash,
     copyFor,
     copyText,

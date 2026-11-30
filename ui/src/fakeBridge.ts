@@ -524,6 +524,12 @@ export function createFakeBridge(): Bridge {
       emit('setup.changed', { rows: setupRows() })
       return { rows: setupRows() }
     },
+    'wake.again': (params) => {
+      const item = find(params.id)
+      item.wake = { result: 'sent' }
+      changed()
+      return { result: 'sent' }
+    },
     'wake.get': () => ({ ...wakeState }),
     'wake.set': (params) => {
       if (params.enabled !== undefined) wakeState.enabled = params.enabled

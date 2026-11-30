@@ -271,6 +271,8 @@ export interface BridgeMethods {
   'setup.action': { params: { id: SetupActionId }; result: { rows: BridgeSetupRow[] } }
   'wake.get': { params: Record<string, never>; result: BridgeWakeSettings }
   'wake.set': { params: { enabled?: boolean; owners?: BridgeWakeOwner[] }; result: BridgeWakeSettings }
+  // Added by R48 (the Swift side): run the wake again for a recording, by the id of one of its items.
+  'wake.again': { params: { id: string }; result: BridgeWake }
 }
 
 export type BridgeMethod = keyof BridgeMethods

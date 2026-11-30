@@ -1,9 +1,13 @@
 <script setup lang="ts">
 // One small line next to "Sent to X": what the wake did for this recording.
 import { computed } from 'vue'
+import { RooButton } from '@roo/kit/controls'
 import type { WakeNote } from './types'
 
-const props = defineProps<{ note: WakeNote }>()
+// With `again` on, a "no-session" note also shows a small "Wake again" button (the item view; the list rows leave it off).
+const props = withDefaults(defineProps<{ note: WakeNote; again?: boolean }>(), { again: false })
+
+const emit = defineEmits<{ wakeAgain: [] }>()
 
 const text = computed(() => {
   switch (props.note.kind) {
@@ -20,7 +24,10 @@ const text = computed(() => {
 </script>
 
 <template>
-  <span class="wake" :data-kind="note.kind">{{ `· ${text}` }}</span>
+  <span class="wake" :data-kind="note.kind">
+    {{ `· ${text}` }}
+    <RooButton v-if="again && note.kind === 'no-session'" variant="ghost" size="sm" flush @click="emit('wakeAgain')">Wake again</RooButton>
+  </span>
 </template>
 
 <style scoped>

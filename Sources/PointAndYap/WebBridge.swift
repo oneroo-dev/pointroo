@@ -177,6 +177,10 @@ import Foundation
 ///   wake.get        no params
 ///                   result {enabled: bool, owners: [{project: name, owner: "auto" | session id}] (every known project),
 ///                   sessions: [{id, name}] (open Claude sessions that can be woken), last?: {project, name?, at: ISO date} (the newest wake that was sent)}
+///   wake.again      params {id: item id}   runs the wake again for the item's recording (even if that project was already woken), like a new
+///                   recording would; a failed wake also shows its card
+///                   result {result, name?} the new wake record (result as in item.wake below)
+///                   error bad_params (no id), not_found (no such item, or the recording has no project route), not_available (wake switch is off)
 ///   wake.set        params {enabled?: bool, owners?: [{project: name, owner: "auto" | session id}]}
 ///                   enabled is the wakeSessions switch. owners change who owns each named project in owners.json ("auto" removes the entry);
 ///                   the file is written atomically and its first version is kept as owners.json.bak. Projects not named stay as they are.
@@ -292,6 +296,7 @@ final class WebBridge {
         "setup.action": { bridge, params in try bridge.setupAction(params) },
         "wake.get": { bridge, params in try bridge.wakeGet(params) },
         "wake.set": { bridge, params in try bridge.wakeSet(params) },
+        "wake.again": { bridge, params in try bridge.wakeAgain(params) },
     ]
 
     private let defaults: UserDefaults
@@ -325,6 +330,8 @@ final class WebBridge {
     private let runSetupAction: ((String) -> Void)?
     private let supportFolder: URL
     private let sessionsFolder: URL
+    private let recordingFolder: (String) -> URL?
+    private let runWakeAgain: (URL) -> WakeRecord?
 
     /// What recording.start, recording.stop and recording.cancel ask the app to do.
     enum RecordingAction {
@@ -410,7 +417,9 @@ final class WebBridge {
          loadSetup: @escaping () -> [[String: Any]] = { SetupStatus.read() },
          runSetupAction: ((String) -> Void)? = nil,
          supportFolder: URL = Paths.support,
-         sessionsFolder: URL = SessionWake.defaultFolder) {
+         sessionsFolder: URL = SessionWake.defaultFolder,
+         recordingFolder: @escaping (String) -> URL? = { MCPServer.dir($0) },
+         runWakeAgain: @escaping (URL) -> WakeRecord? = { SessionWake.wakeAgain(directory: $0) }) {
         self.defaults = defaults
         self.loadItems = loadItems
         self.findProject = findProject
@@ -442,6 +451,8 @@ final class WebBridge {
         self.runSetupAction = runSetupAction
         self.supportFolder = supportFolder
         self.sessionsFolder = sessionsFolder
+        self.recordingFolder = recordingFolder
+        self.runWakeAgain = runWakeAgain
     }
 
     /// A known project whose folder is this path, or whose name is this text (ignoring case).
@@ -1085,6 +1096,20 @@ final class WebBridge {
 
     private func wakeGet(_ params: [String: Any]) throws -> Any {
         wakeResult()
+    }
+
+    private func wakeAgain(_ params: [String: Any]) throws -> Any {
+        guard let id = params["id"] as? String, !id.isEmpty else { throw Failure(code: "bad_params", message: "id is needed.") }
+        guard let item = loadItems().first(where: { $0.id == id }) else { throw Failure(code: "not_found", message: "No item \(id).") }
+        guard let folder = recordingFolder(item.session), Router.readRoute(folder) != nil else {
+            throw Failure(code: "not_found", message: "No project route for item \(id).")
+        }
+        guard let record = runWakeAgain(folder) else {
+            throw Failure(code: "not_available", message: "Waking Claude sessions is switched off.")
+        }
+        var out: [String: Any] = ["result": record.result]
+        if let name = record.name { out["name"] = name }
+        return out
     }
 
     private func wakeSet(_ params: [String: Any]) throws -> Any {
