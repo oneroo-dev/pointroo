@@ -41,9 +41,13 @@ enum FloatingPageMessage: Equatable {
     case size(width: Double, height: Double)
     case open(itemId: String)
     case openLog(folder: String)
+    case wakeAgain(itemId: String)
 
     static func parse(_ body: [String: Any]) -> FloatingPageMessage? {
         switch body["kind"] as? String {
+        case "wakeAgain":
+            guard let itemId = body["itemId"] as? String, !itemId.isEmpty else { return nil }
+            return .wakeAgain(itemId: itemId)
         case "openLog":
             guard let folder = body["folder"] as? String, !folder.isEmpty else { return nil }
             return .openLog(folder: folder)
@@ -111,6 +115,7 @@ final class FloatingWebPanel {
     private let state: AppState
     private let openItem: (String) -> Void
     private let openLog: (String) -> Void
+    private let wakeAgain: (String) -> Void
     private(set) var isShown = false
     private var placed = false
     private var hasContent = false
@@ -129,11 +134,13 @@ final class FloatingWebPanel {
     var frame: NSRect { panel.frame }
 
     init(route: FloatingRoute, bridge: WebBridge, state: AppState, openItem: @escaping (String) -> Void,
-         openLog: @escaping (String) -> Void = { _ in }) {
+         openLog: @escaping (String) -> Void = { _ in },
+         wakeAgain: @escaping (String) -> Void = { _ in }) {
         self.route = route
         self.state = state
         self.openItem = openItem
         self.openLog = openLog
+        self.wakeAgain = wakeAgain
         host = WebHost(bridge: bridge, route: route.rawValue)
         panel = FloatingNSPanel(contentRect: NSRect(origin: .zero, size: route.defaultSize), styleMask: [.borderless, .nonactivatingPanel],
                                 backing: .buffered, defer: false)
@@ -236,6 +243,7 @@ final class FloatingWebPanel {
         case .size(let width, let height)?: apply(width: width, height: height)
         case .open(let itemId)?: openItem(itemId)
         case .openLog(let folder)?: openLog(folder)
+        case .wakeAgain(let itemId)?: wakeAgain(itemId)
         case nil: break
         }
     }
@@ -265,19 +273,23 @@ final class FloatingSurfaces {
     private let makeBridge: () -> WebBridge
     private let openItem: (String) -> Void
     private let openLog: (String) -> Void
+    private let wakeAgain: (String) -> Void
     private var panels: [FloatingRoute: FloatingWebPanel] = [:]
 
     init(state: AppState, makeBridge: @escaping () -> WebBridge, openItem: @escaping (String) -> Void,
-         openLog: @escaping (String) -> Void = { _ in }) {
+         openLog: @escaping (String) -> Void = { _ in },
+         wakeAgain: @escaping (String) -> Void = { _ in }) {
         self.state = state
         self.makeBridge = makeBridge
         self.openItem = openItem
         self.openLog = openLog
+        self.wakeAgain = wakeAgain
     }
 
     private func panel(for route: FloatingRoute) -> FloatingWebPanel {
         if let existing = panels[route] { return existing }
-        let made = FloatingWebPanel(route: route, bridge: makeBridge(), state: state, openItem: openItem, openLog: openLog)
+        let made = FloatingWebPanel(route: route, bridge: makeBridge(), state: state, openItem: openItem, openLog: openLog,
+                                    wakeAgain: wakeAgain)
         panels[route] = made
         return made
     }
