@@ -5,9 +5,11 @@ import MainWindow from '../../src/parts/MainWindow.vue'
 import SettingsScreen from '../../src/parts/SettingsScreen.vue'
 import type { Item, MainBanner, MainTab, RecordingView } from '../../src/parts/types'
 import type { SettingKey, SettingValue, SettingsValues } from '../../src/types'
+import SetupChecklist from '../../src/parts/SetupChecklist.vue'
 import SetupView from './SetupView.vue'
 import TrafficLights from './TrafficLights.vue'
 import { projects } from '../data/projects'
+import { setupOlderMac, setupOlderMacFailed } from '../data/setup'
 import { asks, doneCount, doneItems, doneRecent, justSent, nowCount, nowItems, notSent, processing, recorded, sampleImage, working } from '../data/items'
 
 export type Scenario =
@@ -31,6 +33,8 @@ export type Scenario =
   | 'updating'
   | 'setup'
   | 'setup-done'
+  | 'setup-older'
+  | 'setup-older-failed'
   | 'settings'
   | 'settings-auto-start'
   | 'settings-auto-start-run'
@@ -95,7 +99,10 @@ function onSettingChange(key: SettingKey, value: SettingValue): void {
   settingsValues.value = { ...settingsValues.value, [key]: value }
 }
 
-const isSetup = computed(() => props.scenario === 'setup' || props.scenario === 'setup-done')
+const isSetup = computed(() => ['setup', 'setup-done', 'setup-older', 'setup-older-failed'].includes(props.scenario))
+
+// The macOS 14 and 15 frames draw the real checklist part with the rows the page makes for that engine.
+const olderRows = computed(() => (props.scenario === 'setup-older' ? setupOlderMac : props.scenario === 'setup-older-failed' ? setupOlderMacFailed : undefined))
 
 const rows = computed<Item[]>(() => {
   switch (props.scenario) {
@@ -193,7 +200,10 @@ const setupStep = computed(() => (props.scenario === 'setup-done' ? 'done' : 'ac
       :fresh-ids="scenario === 'just-sent' ? [justSent.id] : []"
       v-bind="scenario === 'recording' ? { recording: recordingView, recordingOpen: true } : {}"
     >
-      <template #setup><SetupView :step="setupStep" /></template>
+      <template #setup>
+        <div v-if="olderRows" class="setup-older"><SetupChecklist :rows="olderRows" /></div>
+        <SetupView v-else :step="setupStep" />
+      </template>
       <template #settings>
         <SettingsScreen
           :values="settingsValues"
@@ -217,6 +227,14 @@ const setupStep = computed(() => (props.scenario === 'setup-done' ? 'done' : 'ac
   border: 1px solid var(--roo-border);
   border-radius: var(--roo-p-radius-card);
   background: var(--roo-surface);
+}
+
+.setup-older {
+  box-sizing: border-box;
+  height: 100%;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--roo-space-group);
 }
 
 .frame-lights {

@@ -1,5 +1,6 @@
 import AVFoundation
 import Foundation
+import Speech
 
 /// The speech model download, as the Setup checklist shows it. `checking` is the time before the launch prewarm has an answer.
 enum SpeechState: Equatable {
@@ -19,7 +20,15 @@ struct Hint: Equatable {
     var action: String? = nil
 
     static let noSession = Hint(message: "Not sent: no Claude session open.", tone: "warn")
+    /// macOS 26: the speech model download failed.
     static let speechFailed = Hint(message: "Speech download failed.", tone: "warn", actionLabel: "Retry", action: "retrySpeech")
+    /// macOS 14 and 15: there is no on-device speech for the language (nothing downloads there).
+    static let speechNotSetUp = Hint(message: "Speech is not set up for your language.", tone: "warn", actionLabel: "Retry", action: "retrySpeech")
+
+    /// The toast for a failed speech check, with the words that fit the engine.
+    static func speechFailure(olderEngine: Bool) -> Hint {
+        olderEngine ? speechNotSetUp : speechFailed
+    }
 
     static func portMoved(from busy: Int, to port: Int) -> Hint {
         Hint(message: "Port \(busy) was busy, Pointroo moved to \(port).", tone: "muted")
@@ -47,14 +56,22 @@ struct SetupInputs: Equatable {
     var speech: SpeechState
     /// The Claude sessions in ~/.claude/sessions. Empty = the wake row is left out.
     var sessions: [ClaudeSessionEntry] = []
+    /// macOS 14 and 15 (SFSpeechRecognizer): the Speech recognition row shows, and the speech model row says "older" or "unavailable".
+    var olderSpeechEngine = false
+    /// Speech Recognition permission is on. Only read on the older engine.
+    var speechRecognition = false
 }
 
 /// The Setup checklist. Each row is {id, state: "done" | "todo" | "busy", detail?, action?}. The page owns the words;
-/// `detail` is "denied" or "failed" when the row needs different words, and `action` is the setup.action id its button runs.
+/// `detail` is "denied", "failed", "older" or "unavailable" when the row needs different words, and `action` is the setup.action id
+/// its button runs. Detail values: "denied" = a permission asked for before and still off; "failed" = the macOS 26 speech model
+/// download failed; "older" = (speech row, busy, macOS 14 and 15) it only checks, nothing downloads; "unavailable" = (speech row,
+/// todo, macOS 14 and 15) no on-device speech for the language. The speechRecognition row exists only on macOS 14 and 15.
 enum SetupStatus {
     /// The ids setup.action accepts.
     static let actions = ["move", "allowMicrophone", "allowScreenRecording", "allowAccessibility",
                           "openMicrophoneSettings", "openScreenRecordingSettings", "openAccessibilitySettings",
+                          "allowSpeechRecognition", "openSpeechRecognitionSettings",
                           "install", "connect", "addHook", "retrySpeech", "updateClaude"]
 
     static let askedKey = "setupAsked"
@@ -77,14 +94,21 @@ enum SetupStatus {
             permission("microphone", "microphone", on: inputs.microphone, label: "Microphone"),
             permission("screenRecording", "screenRecording", on: inputs.screenRecording, label: "ScreenRecording"),
             permission("accessibility", "accessibility", on: inputs.accessibility, label: "Accessibility"),
+        ]
+        if inputs.olderSpeechEngine {
+            rows.append(permission("speechRecognition", "speechRecognition", on: inputs.speechRecognition, label: "SpeechRecognition"))
+        }
+        rows += [
             row("claudeCode", done: inputs.claudeFound, action: "install"),
             row("tool", done: inputs.toolAdded, action: "connect"),
             row("stopHook", done: inputs.stopHookAdded, action: "addHook"),
         ]
         switch inputs.speech {
         case .ready: rows.append(["id": "speech", "state": "done"])
-        case .checking, .downloading: rows.append(["id": "speech", "state": "busy"])
-        case .failed: rows.append(["id": "speech", "state": "todo", "detail": "failed", "action": "retrySpeech"])
+        case .checking, .downloading:
+            rows.append(inputs.olderSpeechEngine ? ["id": "speech", "state": "busy", "detail": "older"] : ["id": "speech", "state": "busy"])
+        case .failed:
+            rows.append(["id": "speech", "state": "todo", "detail": inputs.olderSpeechEngine ? "unavailable" : "failed", "action": "retrySpeech"])
         }
         if !inputs.sessions.isEmpty {
             rows.append(row("wake", done: inputs.sessions.contains { $0.messagingSocketPath != nil }, action: "updateClaude"))
@@ -100,6 +124,9 @@ enum SetupStatus {
         let accessibility = AXProbe.trusted
         var denied = asked
         if AVCaptureDevice.authorizationStatus(for: .audio) == .denied { denied.insert("microphone") }
+        let olderEngine = Transcriber.usesOlderEngine
+        let speechStatus = SFSpeechRecognizer.authorizationStatus()
+        if olderEngine, speechStatus == .denied { denied.insert("speechRecognition") }
         let inputs = SetupInputs(
             inApplications: AgentInstall.installed,
             microphone: microphone, screenRecording: screenRecording, accessibility: accessibility,
@@ -108,7 +135,9 @@ enum SetupStatus {
             toolAdded: AgentInstall.status().first { $0.name == "Claude Code" }?.on ?? false,
             stopHookAdded: AgentInstall.hasStopHook(),
             speech: speech,
-            sessions: SessionWake.entries(in: SessionWake.defaultFolder))
+            sessions: SessionWake.entries(in: SessionWake.defaultFolder),
+            olderSpeechEngine: olderEngine,
+            speechRecognition: speechStatus == .authorized)
         return rows(inputs)
     }
 
@@ -121,7 +150,8 @@ enum SetupStatus {
 
     /// The System Settings pane address for a permission.
     static func settingsPane(_ name: String) -> String {
-        let pane = ["microphone": "Privacy_Microphone", "screenRecording": "Privacy_ScreenCapture", "accessibility": "Privacy_Accessibility"][name] ?? "Privacy"
+        let pane = ["microphone": "Privacy_Microphone", "screenRecording": "Privacy_ScreenCapture", "accessibility": "Privacy_Accessibility",
+                    "speechRecognition": "Privacy_SpeechRecognition"][name] ?? "Privacy"
         return "x-apple.systempreferences:com.apple.preference.security?\(pane)"
     }
 

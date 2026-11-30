@@ -49,6 +49,8 @@ declare global {
       showLog(data?: BridgeEvents['autolog.show']): void
       /** Pretend Option is held (true) or let go (false) during a recording: the pill shows the drawing state. */
       draw(on: boolean): void
+      /** Pretend this is macOS 14 or 15 (true) or macOS 26 (false): Setup gets the Speech recognition row and the "Checking..." speech words. */
+      olderMac(on: boolean): void
     }
   }
 }
@@ -144,7 +146,18 @@ export function createFakeBridge(): Bridge {
   // Sample permissions: screen recording starts off so Settings shows an Allow button; asking turns it on.
   const permissions: Record<PermissionName, boolean> = { microphone: true, screenRecording: false, accessibility: true }
   // Sample setup: a fresh Mac. Each action fixes its row; screen recording says "denied" once it was asked for.
-  const setupState = { inApplications: false, screenAsked: false, tool: false, stopHook: false, speechReady: false }
+  const setupState = { inApplications: false, screenAsked: false, tool: false, stopHook: false, speechReady: false, olderMac: false, speechRecognition: false, speechRecognitionAsked: false }
+
+  function speechRecognitionRow(): BridgeSetupRow {
+    if (setupState.speechRecognition) return { id: 'speechRecognition', state: 'done' }
+    if (setupState.speechRecognitionAsked) return { id: 'speechRecognition', state: 'todo', detail: 'denied', action: 'openSpeechRecognitionSettings' }
+    return { id: 'speechRecognition', state: 'todo', action: 'allowSpeechRecognition' }
+  }
+
+  function speechRow(): BridgeSetupRow {
+    if (setupState.speechReady) return { id: 'speech', state: 'done' }
+    return setupState.olderMac ? { id: 'speech', state: 'busy', detail: 'older' } : { id: 'speech', state: 'busy' }
+  }
 
   function setupRows(): BridgeSetupRow[] {
     const permission = (id: PermissionName, label: string): BridgeSetupRow => {
@@ -158,10 +171,11 @@ export function createFakeBridge(): Bridge {
       permission('microphone', 'Microphone'),
       permission('screenRecording', 'ScreenRecording'),
       permission('accessibility', 'Accessibility'),
+      ...(setupState.olderMac ? [speechRecognitionRow()] : []),
       todo('claudeCode', true, 'install'),
       todo('tool', setupState.tool, 'connect'),
       todo('stopHook', setupState.stopHook, 'addHook'),
-      setupState.speechReady ? { id: 'speech', state: 'done' } : { id: 'speech', state: 'busy' },
+      speechRow(),
       todo('wake', true, 'updateClaude'),
     ]
   }
@@ -528,6 +542,8 @@ export function createFakeBridge(): Bridge {
         openMicrophoneSettings: () => (permissions.microphone = true),
         openScreenRecordingSettings: () => (permissions.screenRecording = true),
         openAccessibilitySettings: () => (permissions.accessibility = true),
+        allowSpeechRecognition: () => (setupState.speechRecognitionAsked = true),
+        openSpeechRecognitionSettings: () => (setupState.speechRecognition = true),
         install: () => undefined,
         connect: () => (setupState.tool = true),
         addHook: () => (setupState.stopHook = true),
@@ -578,6 +594,10 @@ export function createFakeBridge(): Bridge {
     hint: (data) => emit('hint.show', data),
     showLog: (data) => emit('autolog.show', data ?? {}),
     draw: (on) => setDrawing(on),
+    olderMac: (on) => {
+      setupState.olderMac = on
+      emit('setup.changed', { rows: setupRows() })
+    },
   }
 
   return {

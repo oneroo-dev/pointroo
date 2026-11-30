@@ -1,5 +1,6 @@
 import AppKit
 import AVFoundation
+import Speech
 import SwiftUI
 
 struct SessionRow: Identifiable, Equatable {
@@ -68,6 +69,17 @@ final class AppState: ObservableObject {
     }
     func askAX() { SetupStatus.markAsked("accessibility"); Relaunch.armForGrant(); AXProbe.askForTrust(); openSettings("Privacy_Accessibility") }
 
+    /// macOS 14 and 15: asks for Speech Recognition (the older speech engine needs it). A "no" later shows "Open System Settings".
+    func askSpeechRecognition() {
+        SetupStatus.markAsked("speechRecognition")
+        Task {
+            _ = await withCheckedContinuation { (continuation: CheckedContinuation<SFSpeechRecognizerAuthorizationStatus, Never>) in
+                SFSpeechRecognizer.requestAuthorization { continuation.resume(returning: $0) }
+            }
+            refreshAccess()
+        }
+    }
+
     private func openSettings(_ pane: String) {
         if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(pane)") { NSWorkspace.shared.open(url) }
     }
@@ -82,6 +94,8 @@ final class AppState: ObservableObject {
         case "openMicrophoneSettings": open(settingsPane: "microphone")
         case "openScreenRecordingSettings": open(settingsPane: "screenRecording")
         case "openAccessibilitySettings": open(settingsPane: "accessibility")
+        case "allowSpeechRecognition": askSpeechRecognition()
+        case "openSpeechRecognitionSettings": open(settingsPane: "speechRecognition")
         case "install", "updateClaude": if let url = URL(string: SetupStatus.claudeInstallPage) { NSWorkspace.shared.open(url) }
         case "connect": DispatchQueue.global(qos: .userInitiated).async { AgentInstall.run(force: true) }
         case "addHook": DispatchQueue.global(qos: .userInitiated).async { AgentInstall.stopHook() }

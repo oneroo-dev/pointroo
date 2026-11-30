@@ -18,6 +18,12 @@ enum Transcriber {
         }
     }
 
+    /// True on macOS 14 and 15 (SFSpeechRecognizer: needs Speech Recognition permission, no model download). False on macOS 26 and later.
+    static var usesOlderEngine: Bool {
+        if #available(macOS 26, *) { return false }
+        return true
+    }
+
     /// One recognized piece of speech, as the older engine reports it (a plain copy of SFTranscriptionSegment).
     struct RecognizedSegment: Equatable {
         var text: String

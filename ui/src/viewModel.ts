@@ -80,7 +80,18 @@ export function toWakeNote(wake: BridgeWake | undefined): WakeNote | undefined {
   return undefined
 }
 
-const permissionRows: Record<string, string> = { microphone: 'Microphone', screenRecording: 'Screen recording', accessibility: 'Accessibility' }
+const permissionRows: Record<string, string> = {
+  microphone: 'Microphone',
+  screenRecording: 'Screen recording',
+  accessibility: 'Accessibility',
+  speechRecognition: 'Speech recognition',
+}
+
+/** A permission row with a line under its name (the others have none). */
+const permissionDescriptions: Record<string, string> = { speechRecognition: 'Lets Pointroo turn what you say into text on this Mac.' }
+
+/** The speech row on macOS 14 and 15 when there is no on-device speech for the language (detail "unavailable"). */
+export const speechUnavailableWords = 'No on-device speech for your language. Turn on Dictation in System Settings, Keyboard, then Retry.'
 
 /** The Setup rows from the app as the checklist draws them. The words live here; the app only says what is done. */
 export function toSetupRows(rows: BridgeSetupRow[]): SetupRow[] {
@@ -89,9 +100,11 @@ export function toSetupRows(rows: BridgeSetupRow[]): SetupRow[] {
     const done = row.state === 'done'
     const permission = permissionRows[row.id]
     if (permission !== undefined) {
-      if (done) result.push({ id: row.id, label: permission, state: 'done', doneLabel: 'Allowed' })
+      const line = permissionDescriptions[row.id]
+      const described = line === undefined ? {} : { description: line }
+      if (done) result.push({ id: row.id, label: permission, ...described, state: 'done', doneLabel: 'Allowed' })
       else if (row.detail === 'denied') result.push({ id: row.id, label: permission, description: 'You said no before. Turn it on in System Settings.', state: 'todo', actionLabel: 'Open System Settings' })
-      else result.push({ id: row.id, label: permission, state: 'todo', actionLabel: 'Allow' })
+      else result.push({ id: row.id, label: permission, ...described, state: 'todo', actionLabel: 'Allow' })
       continue
     }
     switch (row.id) {
@@ -121,7 +134,8 @@ export function toSetupRows(rows: BridgeSetupRow[]): SetupRow[] {
         break
       case 'speech':
         if (done) result.push({ id: row.id, label: 'Speech model', state: 'done', doneLabel: 'Ready' })
-        else if (row.state === 'busy') result.push({ id: row.id, label: 'Speech model', state: 'busy', busyLabel: 'Downloading...' })
+        else if (row.state === 'busy') result.push({ id: row.id, label: 'Speech model', state: 'busy', busyLabel: row.detail === 'older' ? 'Checking...' : 'Downloading...' })
+        else if (row.detail === 'unavailable') result.push({ id: row.id, label: 'Speech model', description: speechUnavailableWords, state: 'todo', actionLabel: 'Retry' })
         else result.push({ id: row.id, label: 'Speech model', description: 'The download did not finish.', state: 'todo', actionLabel: 'Retry' })
         break
       case 'wake':
