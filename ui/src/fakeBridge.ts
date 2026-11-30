@@ -1,6 +1,7 @@
 // The bridge for a plain browser (npm run dev): answers from the mockups' sample data and keeps changes in memory.
 // It also answers the methods W2 adds, so every button can be tried without the app.
 import { asks, done, doneByYou, doneOlder, notSent, pointrooWaiting, sampleImage, waiting, working } from '../mockups/data/items'
+import { historySamples } from '../mockups/data/history'
 import { projects } from '../mockups/data/projects'
 import type { Item } from './parts/types'
 import { autoStartChoices } from './parts/autoStart'
@@ -91,7 +92,7 @@ function toBridgeItem(item: Item): BridgeItem {
 
 export function createFakeBridge(): Bridge {
   const samples: Item[] = [working, asks, waiting, pointrooWaiting, notSent, done, doneByYou, doneOlder]
-  let items: BridgeItem[] = samples.map(toBridgeItem)
+  let items: BridgeItem[] = [...samples.map(toBridgeItem), ...historySamples()]
   let questions: BridgeQuestion[] = asks.question
     ? [{ id: 'q1', project: 'Tinkeroo', agent: 'Claude Code', text: asks.question.text, choices: asks.question.choices, asked: Date.now() / 1000 }]
     : []
@@ -227,7 +228,10 @@ export function createFakeBridge(): Bridge {
   }
 
   function listItems(params: ItemsListParams): { items: BridgeItem[] } | { groups: ItemGroup[] } {
-    const matching = items.filter((item) => params.status === undefined || item.status === params.status)
+    const chosen = params.project === undefined ? undefined : projects.find((project) => project.name === params.project || project.folder === params.project)
+    const matching = items.filter(
+      (item) => (params.status === undefined || item.status === params.status) && (chosen === undefined || item.project === chosen.name),
+    )
     if (params.groupBy !== 'project') return { items: matching }
     const groups: ItemGroup[] = projects
       .map((project) => ({ project: { name: project.name, path: project.folder }, items: matching.filter((item) => item.project === project.name) }))

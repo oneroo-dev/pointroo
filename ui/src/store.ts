@@ -74,6 +74,12 @@ export function createStore(bridge: Bridge, options: StoreOptions = {}) {
   const loading = ref(true)
   const tab = ref<MainTab>('now')
   const filter = ref('all')
+  /** The History view of the chosen project is open (F5). Its done items come from items.list with status done and that project. */
+  const historyOpen = ref(false)
+  const historyItems = ref<BridgeItem[]>([])
+  const historyLoading = ref(false)
+  /** The project whose history was asked for last. A reply for another project is thrown away. */
+  let historyProject: string | undefined
   const selectedId = ref<string | undefined>(undefined)
   const toast = ref<MainToast | undefined>(undefined)
   /** The project folders whose auto-start run has been asked to stop and has not answered yet. */
@@ -314,9 +320,30 @@ export function createStore(bridge: Bridge, options: StoreOptions = {}) {
     return changeWake({ owners: [{ project: projectId, owner }] })
   }
 
+  /** The finished items of one project (its id is its folder), for the History view. Nothing is shown from a project that is no longer asked for. */
+  async function loadHistory(projectId: string): Promise<void> {
+    // Another project: the old rows go and the placeholder shows. The same project again (a refresh) keeps its rows while it asks.
+    if (historyProject !== projectId) {
+      historyItems.value = []
+      historyLoading.value = true
+    }
+    historyProject = projectId
+    try {
+      const reply = await bridge.call('items.list', { status: 'done', project: projectId })
+      if (historyProject !== projectId) return
+      historyItems.value = 'items' in reply ? reply.items : []
+    } catch (error) {
+      if (historyProject === projectId) historyItems.value = []
+      fail(error)
+    } finally {
+      if (historyProject === projectId) historyLoading.value = false
+    }
+  }
+
   async function runRefresh(): Promise<void> {
     try {
-      await Promise.all([loadItems(), loadRecentDone(), loadProjects(), loadQuestions(), loadStatus()])
+      const historyReload = historyOpen.value && filter.value !== 'all' ? loadHistory(filter.value) : Promise.resolve()
+      await Promise.all([loadItems(), loadRecentDone(), loadProjects(), loadQuestions(), loadStatus(), historyReload])
     } catch (error) {
       fail(error)
     } finally {
@@ -883,13 +910,19 @@ export function createStore(bridge: Bridge, options: StoreOptions = {}) {
   /** Cmd+1 to 9 jump to the project at that place in the sidebar. */
   function selectProjectNumber(number: number): void {
     const project = projects.value[number - 1]
-    if (project !== undefined) filter.value = project.id
+    if (project === undefined) return
+    filter.value = project.id
+    if (historyOpen.value) void loadHistory(project.id)
   }
 
   return reactive({
     loading,
     tab,
     filter,
+    historyOpen,
+    historyItems,
+    historyLoading,
+    loadHistory,
     selectedId,
     toast,
     recording,

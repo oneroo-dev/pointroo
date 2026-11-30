@@ -186,6 +186,10 @@ onBeforeUnmount(() => {
     <MainWindow
       v-model:tab="store.tab"
       v-model:filter="store.filter"
+      v-model:history-open="store.historyOpen"
+      :history-items="store.historyItems"
+      :history-loading="store.historyLoading"
+      @load-history="store.loadHistory"
       :search-query="store.searchState.query"
       :search-status="store.searchState.status"
       :search-open="store.searchOpen"
