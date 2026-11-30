@@ -379,7 +379,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private func setUpFloatingSurfaces() {
         let surfaces = FloatingSurfaces(state: state, makeBridge: { [unowned self] in self.makeWebBridge() },
                                         openItem: { [weak self] id in self?.openItemFromFloating(id) },
-                                        openLog: { [weak self] _ in self?.openLogFromFloating() },
+                                        openLog: { [weak self] scope in self?.openLogFromFloating(scope) },
                                         wakeAgain: { itemId in
                                             // The same wake as the bridge's wake.again; the send runs off the main thread.
                                             guard let name = SessionWake.folderName(ofItemId: itemId),
@@ -421,10 +421,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     /// "Open log" on an ended auto run card: show the main window, tell its page to open Settings and show the log (autolog.show;
-    /// autoRuns.log is one log for all folders), and take the card off the screen.
-    private func openLogFromFloating() {
+    /// the page asks autoRuns.log for that one run), and take the card off the screen.
+    private func openLogFromFloating(_ scope: AutoStart.LogScope) {
         showWindow()
-        kitHost?.showAutoRunLog()
+        kitHost?.showAutoRunLog(scope: scope)
         floatingSurfaces?.hideNotice()
     }
 

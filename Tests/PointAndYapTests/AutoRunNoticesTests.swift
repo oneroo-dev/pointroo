@@ -107,6 +107,7 @@ final class AutoRunNoticesTests: XCTestCase {
         XCTAssertEqual(saved.exitCode, 0)
         XCTAssertEqual(saved.cost, 0.42)
         XCTAssertEqual(saved.endedAt, Date(timeIntervalSince1970: 1050))
+        XCTAssertEqual(saved.startedAt, Date(timeIntervalSince1970: 1020), "the run started when the 20 second wait was over")
         XCTAssertEqual(saved.id, "autorun:\(AutoStart.key(for: "/work/shop")):1050")
     }
 
@@ -137,7 +138,26 @@ final class AutoRunNoticesTests: XCTestCase {
         XCTAssertEqual(list[0]["exitCode"] as? Int, 1)
         XCTAssertEqual(list[0]["endedAt"] as? String, ISO8601DateFormatter().string(from: Date(timeIntervalSince1970: 200)))
         XCTAssertNil(list[0]["cost"], "no cost key when the run had none")
+        XCTAssertNil(list[0]["startedAt"], "no startedAt key when the start is not known")
         XCTAssertEqual(list[1]["cost"] as? Double, 0.42)
+    }
+
+    func testNoticesListSendsStartedAtWhenTheEntryHasOne() throws {
+        let store = AutoRunNotices(folder: folder)
+        store.append(AutoRunNotices.Entry(folder: "/work/shop", project: "shop", startedAt: Date(timeIntervalSince1970: 40),
+                                          endedAt: Date(timeIntervalSince1970: 100), exitCode: 0, cost: nil))
+        let list = try XCTUnwrap(result(bridge(autoRuns: store), "notices.list")["notices"] as? [[String: Any]])
+        XCTAssertEqual(list[0]["startedAt"] as? String, ISO8601DateFormatter().string(from: Date(timeIntervalSince1970: 40)))
+        XCTAssertEqual(list[0]["endedAt"] as? String, ISO8601DateFormatter().string(from: Date(timeIntervalSince1970: 100)))
+    }
+
+    func testAnEntrySavedByAnOlderAppReadsBackWithoutAStart() throws {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let old = #"[{"id":"autorun:/work/shop:100","folder":"/work/shop","project":"shop","endedAt":"1970-01-01T00:01:40Z","exitCode":0}]"#
+        try Data(old.utf8).write(to: folder.appendingPathComponent("autoruns-ended.json"))
+        let saved = try XCTUnwrap(AutoRunNotices(folder: folder).entries().first)
+        XCTAssertNil(saved.startedAt)
+        XCTAssertEqual(saved.endedAt, Date(timeIntervalSince1970: 100))
     }
 
     func testNoticesSeenMarksAnAutoRunSeenAndIgnoresUnknownIds() throws {

@@ -68,6 +68,7 @@
     "FloatNoticeQuestionLive",
     "FloatNoticeAutoRunLive",
     "FloatNoticeWakeFailedLive",
+    "AutoLogOneRunLive",
     "MenuBarMenu",
     "HowItWorks"
   ],
@@ -138,6 +139,7 @@
     "FloatNoticeQuestionLive": "Real panel: notice, question",
     "FloatNoticeAutoRunLive": "Real panel: notice, auto run ended",
     "FloatNoticeWakeFailedLive": "Real panel: notice, wake failed",
+    "AutoLogOneRunLive": "Real screen: auto-start log for one run, then Show all",
     "MenuBarMenu": "Menu bar menu",
     "HowItWorks": "How it works"
   }
