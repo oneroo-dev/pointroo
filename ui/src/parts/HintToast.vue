@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// A hint the app shows in a toast (no project, speech download failed, port moved). The app shows it where toasts go; the
+// A hint the app shows in a toast (no project, speech download failed on macOS 26 or speech not set up on macOS 14 and 15, port moved). The app shows it where toasts go; the
 // mockups draw it in place.
 import { RooToast } from '@roo/kit'
 import type { HintView } from './types'

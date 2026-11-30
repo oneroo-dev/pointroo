@@ -33,6 +33,29 @@ export const setupFresh: SetupRow[] = [
   { id: 'wake', label: 'Claude Code is new enough to wake', state: 'todo', actionLabel: 'Update Claude Code for auto-wake' },
 ]
 
+/** Setup on a fresh Mac with macOS 14 or 15: the Speech recognition row is there and the speech row only checks (nothing downloads). */
+export const setupOlderMac: SetupRow[] = [
+  { id: 'applications', label: 'Pointroo is in Applications', state: 'todo', actionLabel: 'Move to Applications' },
+  { id: 'microphone', label: 'Microphone', state: 'todo', actionLabel: 'Allow' },
+  { id: 'screenRecording', label: 'Screen recording', state: 'todo', actionLabel: 'Allow' },
+  { id: 'accessibility', label: 'Accessibility', state: 'todo', actionLabel: 'Allow' },
+  { id: 'speechRecognition', label: 'Speech recognition', description: 'Lets Pointroo turn what you say into text on this Mac.', state: 'todo', actionLabel: 'Allow' },
+  { id: 'claudeCode', label: 'Claude Code', description: 'Not found.', state: 'todo', actionLabel: 'Install Claude Code' },
+  { id: 'tool', label: 'Pointroo tool in Claude Code', state: 'todo', actionLabel: 'Connect', note: 'Restart open Claude sessions to see it.' },
+  { id: 'stopHook', label: 'Stop hook', description: 'Tells Pointroo when Claude is done.', state: 'todo', actionLabel: 'Add' },
+  { id: 'speech', label: 'Speech model', state: 'busy', busyLabel: 'Checking...' },
+  { id: 'wake', label: 'Claude Code is new enough to wake', state: 'todo', actionLabel: 'Update Claude Code for auto-wake' },
+]
+
+/** macOS 14 or 15 after a no: speech recognition says to open System Settings, and the speech row says there is no speech for the language. */
+export const setupOlderMacFailed: SetupRow[] = setupOlderMac.map((row) => {
+  if (row.id === 'speechRecognition') return { id: row.id, label: row.label, description: 'You said no before. Turn it on in System Settings.', state: 'todo', actionLabel: 'Open System Settings' }
+  if (row.id === 'speech') {
+    return { id: row.id, label: row.label, description: 'No on-device speech for your language. Turn on Dictation in System Settings, Keyboard, then Retry.', state: 'todo', actionLabel: 'Retry' }
+  }
+  return row
+})
+
 /** The speech download has failed: the row gives a Retry button. */
 export const setupSpeechFailed: SetupRow = { id: 'speech', label: 'Speech model', description: 'The download did not finish.', state: 'todo', actionLabel: 'Retry' }
 
@@ -64,5 +87,6 @@ export const wakeItems: Item[] = [
 export const hints: HintView[] = [
   { message: 'Not sent: no Claude session open.', tone: 'warn' },
   { message: 'Speech download failed.', tone: 'warn', actionLabel: 'Retry' },
+  { message: 'Speech is not set up for your language.', tone: 'warn', actionLabel: 'Retry' },
   { message: 'Port 6742 was busy, Pointroo moved to 6743.', tone: 'muted' },
 ]

@@ -167,11 +167,15 @@ import Foundation
 ///                   error bad_params when lines is not a whole number from 1 to 200, folder is empty or not a string, or since or until is not an ISO date
 ///   setup.status    no params
 ///                   result {rows: [{id, state: "done" | "todo" | "busy", detail?: "denied" | "failed", action?: string}]}
-///                   rows in this order: applications, microphone, screenRecording, accessibility, claudeCode, tool, stopHook, speech,
-///                   wake (left out when no Claude session is open). action is the setup.action id the row's button runs (only on "todo").
-///                   detail "denied": the permission was asked for before and is still off; "failed": the speech download failed.
+///                   rows in this order: applications, microphone, screenRecording, accessibility, speechRecognition (only on macOS 14 and 15),
+///                   claudeCode, tool, stopHook, speech, wake (left out when no Claude session is open). action is the setup.action id the
+///                   row's button runs (only on "todo").
+///                   detail "denied": the permission was asked for before and is still off; "failed": the speech download failed (macOS 26).
+///                   On macOS 14 and 15 the speech row has detail "older" while busy (it only checks, nothing downloads) and "unavailable"
+///                   when it failed (no on-device speech for the language).
 ///   setup.action    params {id: string}   one of: move (shows the app in Finder), allowMicrophone, allowScreenRecording, allowAccessibility,
-///                   openMicrophoneSettings, openScreenRecordingSettings, openAccessibilitySettings (System Settings), install (opens the
+///                   openMicrophoneSettings, openScreenRecordingSettings, openAccessibilitySettings (System Settings),
+///                   allowSpeechRecognition, openSpeechRecognitionSettings (macOS 14 and 15), install (opens the
 ///                   Claude Code install page), connect (adds the tool to the agents), addHook (adds the Stop hook), retrySpeech, updateClaude
 ///                   result {rows}   the setup.status list read again (a permission answer may still be on its way: setup.changed follows)
 ///                   error bad_params (id missing or unknown), not_available

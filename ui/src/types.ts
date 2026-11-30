@@ -55,17 +55,23 @@ export type SetupActionId =
   | 'openMicrophoneSettings'
   | 'openScreenRecordingSettings'
   | 'openAccessibilitySettings'
+  | 'allowSpeechRecognition'
+  | 'openSpeechRecognitionSettings'
   | 'install'
   | 'connect'
   | 'addHook'
   | 'retrySpeech'
   | 'updateClaude'
 
-/** One Setup row from the app. The page owns the words. `detail` is "denied" (asked before, still off) or "failed" (the speech download). */
+/**
+ * One Setup row from the app. The page owns the words. `detail` is "denied" (asked before, still off) or "failed" (the speech
+ * download on macOS 26). On macOS 14 and 15 the speech row says "older" while busy (it is only checking, nothing downloads) and
+ * "unavailable" when it failed (no on-device speech for the language). The speechRecognition row is only sent on macOS 14 and 15.
+ */
 export interface BridgeSetupRow {
   id: string
   state: 'done' | 'todo' | 'busy'
-  detail?: 'denied' | 'failed'
+  detail?: 'denied' | 'failed' | 'older' | 'unavailable'
   /** The setup.action id the row's button runs. Only on a todo row. */
   action?: SetupActionId
 }
