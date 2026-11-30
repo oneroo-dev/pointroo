@@ -68,6 +68,11 @@ function onOpen(itemId: string): void {
   void store.markNoticesSeen([itemId])
 }
 
+function onWakeAgain(itemId: string): void {
+  postFloatMessage({ kind: 'wakeAgain', itemId })
+  void store.markNoticesSeen([itemId])
+}
+
 async function onSayMore(itemId: string): Promise<void> {
   await store.sayMore(itemId)
   await store.markNoticesSeen([itemId])
@@ -206,6 +211,7 @@ onBeforeUnmount(() => {
           :notice="notice"
           @open="onOpen"
           @open-log="openLogShown"
+          @wake-again="onWakeAgain"
           @say-more="onSayMore"
           @dismiss="dismissShown"
           @answer="answerShown"

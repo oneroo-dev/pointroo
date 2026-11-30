@@ -263,9 +263,10 @@ extension SessionWake {
     }
 
     // Wakes the session that owns the routed project and writes wake.json. Returns the result text, or nil when
-    // nothing was done (switch off, or the same project was already handled). Every input can be injected for tests.
+    // nothing was done (switch off, or the same project was already handled). `again` is a wake the user asked for:
+    // it runs even when wake.json already has this project. Every input can be injected for tests.
     @discardableResult
-    static func wakeForRoute(_ info: RouteInfo, directory: URL,
+    static func wakeForRoute(_ info: RouteInfo, directory: URL, again: Bool = false,
                              enabled: Bool = (UserDefaults.standard.object(forKey: "wakeSessions") as? Bool) ?? true,
                              entries: [ClaudeSessionEntry]? = nil,
                              owners: [String: String]? = nil,
@@ -276,7 +277,7 @@ extension SessionWake {
                              now: Date = Date(),
                              log: (String) -> Void = { NSLog("pointroo: \($0)") }) -> String? {
         guard enabled else { return nil }
-        if readWake(directory)?.project == info.project { return nil }
+        if !again, readWake(directory)?.project == info.project { return nil }
         let folderName = directory.lastPathComponent
 
         func record(_ target: String?, _ entry: ClaudeSessionEntry?, _ result: String) -> String {
@@ -309,5 +310,25 @@ extension SessionWake {
         } catch {
             return record(target, entry, "failed: \(error)")
         }
+    }
+
+    /// The recording folder name inside an item id ("<session>#<n>"), or nil when the id has no plain folder name.
+    static func folderName(ofItemId id: String) -> String? {
+        guard let name = id.split(separator: "#", omittingEmptySubsequences: false).first.map(String.init),
+              !name.isEmpty, !name.contains("/"), !name.contains("..") else { return nil }
+        return name
+    }
+
+    /// A wake the user asked for ("Wake again"): reads the recording's route.json and runs the wake again for it.
+    /// Returns the new wake record, or nil when the folder has no route or the wake switch is off.
+    /// `run` is the wake itself (tests give a fake); by default it wakes for real and, when the wake failed, shows the card.
+    static func wakeAgain(directory: URL,
+                          run: (RouteInfo, URL) -> String? = { info, folder in
+                              let result = SessionWake.wakeForRoute(info, directory: folder, again: true)
+                              if result != nil { WakeFailedNotices.announce(directory: folder) }
+                              return result
+                          }) -> WakeRecord? {
+        guard let info = Router.readRoute(directory), run(info, directory) != nil else { return nil }
+        return readWake(directory)
     }
 }

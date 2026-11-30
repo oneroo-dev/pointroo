@@ -379,7 +379,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private func setUpFloatingSurfaces() {
         let surfaces = FloatingSurfaces(state: state, makeBridge: { [unowned self] in self.makeWebBridge() },
                                         openItem: { [weak self] id in self?.openItemFromFloating(id) },
-                                        openLog: { [weak self] _ in self?.openLogFromFloating() })
+                                        openLog: { [weak self] _ in self?.openLogFromFloating() },
+                                        wakeAgain: { itemId in
+                                            // The same wake as the bridge's wake.again; the send runs off the main thread.
+                                            guard let name = SessionWake.folderName(ofItemId: itemId),
+                                                  let folder = MCPServer.dir(name) else { return }
+                                            DispatchQueue.global(qos: .utility).async { _ = SessionWake.wakeAgain(directory: folder) }
+                                        })
         floatingSurfaces = surfaces
         // An auto run ended: its card shows like a done notice, only while the kit panels are in use (kitFloating on).
         AutoRunNotices.presentsCard = { entry in

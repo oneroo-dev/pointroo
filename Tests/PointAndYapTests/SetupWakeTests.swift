@@ -215,6 +215,43 @@ final class SetupWakeTests: XCTestCase {
         XCTAssertEqual(last["name"] as? String, "Pointroo lead")
     }
 
+    func testWakeAgainReturnsTheNewResultForAKnownItem() throws {
+        let recording = folder.appendingPathComponent("rec")
+        try FileManager.default.createDirectory(at: recording, withIntermediateDirectories: true)
+        Router.writeRoute(RouteInfo(project: "Pointroo", path: "/w/pointroo", how: "said"), to: recording)
+        let item = Item(id: "rec#1", session: "rec", n: 1, title: "t", body: "b", crops: [], status: "open", at: nil)
+        let ran = Seen()
+        let bridge = WebBridge(defaults: defaults, loadItems: { [item] }, loadProjects: { [] }, loadLive: { [] },
+                               supportFolder: support, sessionsFolder: sessions,
+                               recordingFolder: { $0 == "rec" ? recording : nil },
+                               runWakeAgain: { directory in
+                                   ran.add(directory.lastPathComponent)
+                                   return WakeRecord(project: "Pointroo", target: "s1", name: "Pointroo lead", pid: 1, at: Date(), result: "sent")
+                               })
+        let out = try result(bridge, "wake.again", ["id": "rec#1"])
+        XCTAssertEqual(out["result"] as? String, "sent")
+        XCTAssertEqual(out["name"] as? String, "Pointroo lead")
+        XCTAssertEqual(ran.ids, ["rec"])
+    }
+
+    func testWakeAgainRefusesAnUnknownItemABadIdAndARecordingWithoutARoute() throws {
+        let recording = folder.appendingPathComponent("plain")
+        try FileManager.default.createDirectory(at: recording, withIntermediateDirectories: true)
+        let item = Item(id: "plain#1", session: "plain", n: 1, title: "t", body: "b", crops: [], status: "open", at: nil)
+        let ran = Seen()
+        let bridge = WebBridge(defaults: defaults, loadItems: { [item] }, loadProjects: { [] }, loadLive: { [] },
+                               supportFolder: support, sessionsFolder: sessions,
+                               recordingFolder: { _ in recording },
+                               runWakeAgain: { _ in ran.add("ran"); return nil })
+        XCTAssertEqual(try code(bridge, "wake.again", ["id": "nothing#9"]), "not_found")
+        XCTAssertEqual(try code(bridge, "wake.again", [:]), "bad_params")
+        XCTAssertEqual(try code(bridge, "wake.again", ["id": "plain#1"]), "not_found")
+        XCTAssertTrue(ran.ids.isEmpty)
+        Router.writeRoute(RouteInfo(project: "Pointroo", path: "/w/pointroo", how: "said"), to: recording)
+        XCTAssertEqual(try code(bridge, "wake.again", ["id": "plain#1"]), "not_available")
+        XCTAssertEqual(ran.ids, ["ran"])
+    }
+
     func testANewWakeRecordChangesTheItemsSignature() {
         var events = WebEvents()
         var item = Item(id: "s#1", session: "s", n: 1, title: "t", body: "b", crops: [], status: "open", at: nil)

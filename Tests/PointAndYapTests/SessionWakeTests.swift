@@ -305,6 +305,65 @@ final class SessionWakeTests: XCTestCase {
         XCTAssertEqual(sent.count, 1)
     }
 
+    private func wakeAgainRun(_ info: RouteInfo, entries: [ClaudeSessionEntry], again: Bool, sent: inout [(Data, String)]) -> String? {
+        var captured: [(Data, String)] = []
+        let result = SessionWake.wakeForRoute(info, directory: folder, again: again, enabled: true, entries: entries, owners: [:],
+                                              projects: [], listening: [], socketCheck: { _ in true },
+                                              sender: { captured.append(($0, $1)) }, log: { _ in })
+        sent.append(contentsOf: captured)
+        return result
+    }
+
+    func testWakeAgainRunsEvenWhenTheSameProjectWasAlreadyWoken() {
+        let entries = [entry(pid: 7, name: "shop")]
+        let info = RouteInfo(project: "shop", path: "/work/shop", how: "said")
+        var sent: [(Data, String)] = []
+        XCTAssertEqual(wakeAgainRun(info, entries: entries, again: false, sent: &sent), "sent")
+        XCTAssertNil(wakeAgainRun(info, entries: entries, again: false, sent: &sent))
+        XCTAssertEqual(sent.count, 1)
+        XCTAssertEqual(wakeAgainRun(info, entries: entries, again: true, sent: &sent), "sent")
+        XCTAssertEqual(sent.count, 2)
+        XCTAssertEqual(SessionWake.readWake(folder)?.result, "sent")
+    }
+
+    func testWakeAgainRecordsTheNewResultOverTheOldOne() {
+        let info = RouteInfo(project: "shop", path: "/work/shop", how: "said")
+        var sent: [(Data, String)] = []
+        XCTAssertEqual(wakeAgainRun(info, entries: [], again: false, sent: &sent), "no owner")
+        XCTAssertEqual(wakeAgainRun(info, entries: [entry(pid: 7, name: "shop")], again: true, sent: &sent), "sent")
+        XCTAssertEqual(SessionWake.readWake(folder)?.result, "sent")
+    }
+
+    func testWakeAgainStillDoesNothingWhenTheSwitchIsOff() {
+        let info = RouteInfo(project: "shop", path: "/work/shop", how: "said")
+        var captured: [(Data, String)] = []
+        let result = SessionWake.wakeForRoute(info, directory: folder, again: true, enabled: false,
+                                              entries: [entry(pid: 7, name: "shop")], owners: [:], projects: [], listening: [],
+                                              socketCheck: { _ in true }, sender: { captured.append(($0, $1)) }, log: { _ in })
+        XCTAssertNil(result)
+        XCTAssertTrue(captured.isEmpty)
+    }
+
+    func testSessionWakeAgainNeedsARouteAndGivesTheNewRecord() throws {
+        XCTAssertNil(SessionWake.wakeAgain(directory: folder, run: { _, _ in "sent" }))
+        Router.writeRoute(RouteInfo(project: "shop", path: "/work/shop", how: "said"), to: folder)
+        let record = SessionWake.wakeAgain(directory: folder, run: { info, directory in
+            SessionWake.wakeForRoute(info, directory: directory, again: true, enabled: true,
+                                     entries: [self.entry(pid: 7, name: "shop")], owners: [:], projects: [], listening: [],
+                                     socketCheck: { _ in true }, sender: { _, _ in }, log: { _ in })
+        })
+        XCTAssertEqual(record?.result, "sent")
+        XCTAssertNil(SessionWake.wakeAgain(directory: folder, run: { _, _ in nil }))
+    }
+
+    func testFolderNameOfAnItemIdAndTheWakeAgainMessage() {
+        XCTAssertEqual(SessionWake.folderName(ofItemId: "2026-11-30_10-00-00#3"), "2026-11-30_10-00-00")
+        XCTAssertNil(SessionWake.folderName(ofItemId: "#3"))
+        XCTAssertNil(SessionWake.folderName(ofItemId: "../x#1"))
+        XCTAssertEqual(FloatingPageMessage.parse(["kind": "wakeAgain", "itemId": "s#1"]), .wakeAgain(itemId: "s#1"))
+        XCTAssertNil(FloatingPageMessage.parse(["kind": "wakeAgain", "itemId": ""]))
+    }
+
     func testWakeDifferentProjectSendsAgain() {
         let entries = [entry(pid: 7, name: "shop"), entry(pid: 8, name: "blog")]
         var sent: [(Data, String)] = []

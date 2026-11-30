@@ -5,6 +5,7 @@ export type FloatMessage =
   | { kind: 'size'; width: number; height: number }
   | { kind: 'open'; itemId: string }
   | { kind: 'openLog'; folder: string }
+  | { kind: 'wakeAgain'; itemId: string }
 
 interface MessageHandler {
   postMessage(message: unknown): void
