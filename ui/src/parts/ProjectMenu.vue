@@ -22,9 +22,11 @@ function onSelect(projectId: string): void {
 <template>
   <RooMenu v-model:open="open" align="start">
     <template #trigger>
-      <RooChip interactive size="small" tone="neutral" class="project-menu" :aria-label="`${name}. Choose a project`" @click.stop>
-        <span class="project-name">{{ name }}</span>
-        <RooIcon name="chevron-down" :size="12" />
+      <RooChip interactive size="small" tone="neutral" class="project-menu" :aria-label="`${name}. Choose a project`" :title="name" @click.stop>
+        <span class="project-label">
+          <span class="project-name" :title="name">{{ name }}</span>
+          <RooIcon class="project-chevron" name="chevron-down" :size="12" />
+        </span>
       </RooChip>
     </template>
     <RooMenuItem v-for="project in choices" :key="project.id" :checked="project.id === currentId" :hint="project.listening ? 'listening' : project.sessionOpen === true ? 'open' : ''" @select="onSelect(project.id)">{{ project.name }}</RooMenuItem>
@@ -38,7 +40,20 @@ function onSelect(projectId: string): void {
   flex: 0 1 auto;
 }
 
+.project-label {
+  display: flex;
+  align-items: center;
+  gap: var(--roo-space-item);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.project-chevron {
+  flex: none;
+}
+
 .project-name {
+  flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;

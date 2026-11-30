@@ -1,6 +1,7 @@
 {
   "title": "Pointroo mockups",
   "brand": "oneroo",
+  "look": "flat",
   "order": [
     "RealReview",
     "FreshSetupReview",
