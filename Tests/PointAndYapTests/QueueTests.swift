@@ -256,6 +256,71 @@ final class QueueTests: XCTestCase {
         XCTAssertTrue(Items.openItems(limit: 5, take: false, agent: "a", project: "/work/queue-d", unrouted: .never).isEmpty, "the repeat does not come back")
     }
 
+    /// Marks a recording as one whose wake failed, the way the app saves it (wake.json). Folding does not read it.
+    private func writeFailedWake(_ directory: URL, project: String) throws {
+        let wake = WakeRecord(project: URL(fileURLWithPath: project).lastPathComponent, target: nil, name: nil, pid: nil, at: Date(), result: "failed: no session")
+        try JSONEncoder.pretty.encode(wake).write(to: SessionWake.wakeURL(directory))
+    }
+
+    private func firstItem(_ directory: URL) -> Item? {
+        Items.items(in: directory, state: Items.readState(directory)).items.first
+    }
+
+    func testWakeFailedThenRecordingAgainFoldsTheSecondIntoTheFirstAndClosesBoth() throws {
+        let project = "/work/queue-t14a"
+        let first = try makeSession("2031-04-01_100000", said: "make the save button green", title: "Save changes", project: project)
+        try writeFailedWake(first, project: project)
+        XCTAssertNotNil(WakeFailedNotices.reason(forResult: try XCTUnwrap(SessionWake.readWake(first)).result), "the wake did fail")
+        let second = try makeSession("2031-04-01_100300", said: "make the save button green please", title: "Save changes", project: project)
+        let firstId = "2031-04-01_100000#1", secondId = "2031-04-01_100300#1"
+
+        let open = Items.openItems(limit: 5, take: false, agent: "a", project: project, unrouted: .never)
+        XCTAssertEqual(open.map(\.id), [firstId], "only the first is handed out")
+        XCTAssertEqual(open.first?.alsoSaid, ["\(secondId): make the save button green please"])
+        let all = Items.all().filter { $0.project == project }
+        let repeated = try XCTUnwrap(all.first { $0.id == secondId })
+        XCTAssertEqual(repeated.duplicateOf, firstId)
+        XCTAssertNil(all.first { $0.id == firstId }?.duplicateOf)
+
+        let connection = MCPConnection(cwd: project)
+        let taken = Items.openItems(limit: 5, take: true, agent: connection.agent, project: project, unrouted: .never)
+        let shown = text(MCPServer.handOut(taken, take: true, images: false))
+        XCTAssertTrue(shown.contains("Also said"), shown)
+        XCTAssertTrue(shown.contains("\(secondId): make the save button green please"), shown)
+        XCTAssertFalse(shown.contains("### Item \(secondId)"), shown)
+
+        let done = text(connection.call("mark_done", ["ids": [firstId], "note": "green"]))
+        XCTAssertTrue(done.contains("Also closed"), done)
+        XCTAssertEqual(firstItem(first)?.status, "done")
+        XCTAssertEqual(firstItem(second)?.status, "done")
+        XCTAssertTrue(Items.openItems(limit: 5, take: false, agent: "a", project: project, unrouted: .never).isEmpty)
+    }
+
+    func testAFailedWakeDoesNotChangeFoldingTimingStillDecides() throws {
+        let project = "/work/queue-t14b"
+        let first = try makeSession("2031-04-02_100000", said: "make the save button green", title: "Save changes", project: project)
+        try writeFailedWake(first, project: project)
+        _ = try makeSession("2031-04-02_103100", said: "make the save button green please", title: "Save changes", project: project)
+        let open = Items.openItems(limit: 5, take: false, agent: "a", project: project, unrouted: .never)
+        XCTAssertEqual(open.map(\.id), ["2031-04-02_100000#1", "2031-04-02_103100#1"], "31 minutes later is a new item")
+        XCTAssertTrue(open.allSatisfy { $0.duplicateOf == nil && $0.alsoSaid.isEmpty })
+    }
+
+    func testWakeFailedRecordingAgainWithAnotherElementOrProjectIsNotFolded() throws {
+        let project = "/work/queue-t14c"
+        let first = try makeSession("2031-04-03_100000", said: "make the save button green", title: "Save changes", project: project)
+        try writeFailedWake(first, project: project)
+        _ = try makeSession("2031-04-03_100300", said: "make the save button green please", title: "Cancel", project: project)
+        let otherProject = "/work/queue-t14d"
+        _ = try makeSession("2031-04-03_100400", said: "make the save button green please", title: "Save changes", project: otherProject)
+        let here = Items.openItems(limit: 5, take: false, agent: "a", project: project, unrouted: .never)
+        XCTAssertEqual(here.map(\.id), ["2031-04-03_100000#1", "2031-04-03_100300#1"], "another element is a new item")
+        XCTAssertTrue(here.allSatisfy { $0.duplicateOf == nil && $0.alsoSaid.isEmpty })
+        let there = Items.openItems(limit: 5, take: false, agent: "a", project: otherProject, unrouted: .never)
+        XCTAssertEqual(there.map(\.id), ["2031-04-03_100400#1"], "another project is a new item")
+        XCTAssertNil(there.first?.duplicateOf)
+    }
+
     func testRecordingsOfTwoProjectsAreBothHandedOutOnDisk() throws {
         _ = try makeSession("2031-02-07_100000", said: "make the save button blue", project: "/work/queue-e")
         _ = try makeSession("2031-02-07_100200", said: "make the save button blue", project: "/work/queue-f")
