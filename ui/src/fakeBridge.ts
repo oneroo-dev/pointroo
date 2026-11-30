@@ -1,10 +1,12 @@
 // The bridge for a plain browser (npm run dev): answers from the mockups' sample data and keeps changes in memory.
 // It also answers the methods W2 adds, so every button can be tried without the app.
 import { asks, done, doneByYou, doneOlder, notSent, pointrooWaiting, sampleImage, waiting, working } from '../mockups/data/items'
+import { historySamples } from '../mockups/data/history'
 import { projects } from '../mockups/data/projects'
 import type { Item } from './parts/types'
 import { autoStartChoices } from './parts/autoStart'
 import type { Bridge } from './bridge'
+import { filterLogLines, scopeFromEvent } from './autoRunLogScope'
 import { BridgeError } from './bridgeError'
 import type {
   AutoStartChoiceKey,
@@ -43,7 +45,8 @@ declare global {
       focusItem(id: string): void
       sent(data: RouteSent): void
       hint(data: BridgeHint): void
-      showLog(): void
+      /** With a folder (and optionally since and until), opens the log for that one run; without, the whole log. */
+      showLog(data?: BridgeEvents['autolog.show']): void
       /** Pretend Option is held (true) or let go (false) during a recording: the pill shows the drawing state. */
       draw(on: boolean): void
     }
@@ -93,7 +96,7 @@ function toBridgeItem(item: Item): BridgeItem {
 
 export function createFakeBridge(): Bridge {
   const samples: Item[] = [working, asks, waiting, pointrooWaiting, notSent, done, doneByYou, doneOlder]
-  let items: BridgeItem[] = samples.map(toBridgeItem)
+  let items: BridgeItem[] = [...samples.map(toBridgeItem), ...historySamples()]
   let questions: BridgeQuestion[] = asks.question
     ? [{ id: 'q1', project: 'Tinkeroo', agent: 'Claude Code', text: asks.question.text, choices: asks.question.choices, asked: Date.now() / 1000 }]
     : []
@@ -230,7 +233,10 @@ export function createFakeBridge(): Bridge {
   }
 
   function listItems(params: ItemsListParams): { items: BridgeItem[] } | { groups: ItemGroup[] } {
-    const matching = items.filter((item) => params.status === undefined || item.status === params.status)
+    const chosen = params.project === undefined ? undefined : projects.find((project) => project.name === params.project || project.folder === params.project)
+    const matching = items.filter(
+      (item) => (params.status === undefined || item.status === params.status) && (chosen === undefined || item.project === chosen.name),
+    )
     if (params.groupBy !== 'project') return { items: matching }
     const groups: ItemGroup[] = projects
       .map((project) => ({ project: { name: project.name, path: project.folder }, items: matching.filter((item) => item.project === project.name) }))
@@ -535,6 +541,12 @@ export function createFakeBridge(): Bridge {
       emit('setup.changed', { rows: setupRows() })
       return { rows: setupRows() }
     },
+    'wake.again': (params) => {
+      const item = find(params.id)
+      item.wake = { result: 'sent' }
+      changed()
+      return { result: 'sent' }
+    },
     'wake.get': () => ({ ...wakeState }),
     'wake.set': (params) => {
       if (params.enabled !== undefined) wakeState.enabled = params.enabled
@@ -548,12 +560,15 @@ export function createFakeBridge(): Bridge {
     'autoRuns.log': (params) => {
       const count = params.lines ?? 50
       if (!Number.isInteger(count) || count < 1 || count > 200) throw new BridgeError('bad_params', 'lines is a whole number from 1 to 200.')
+      // The same shapes AutoStart.swift writes: "<ISO time> start <folder>: ...", "end <folder>: exit N, cost $X", "skipped <folder>: ...".
       const sampleLines = [
-        '2026-11-24T09:00:00Z started a run in /Users/sample/Workspace/tinkeroo',
-        '2026-11-24T09:04:12Z run in /Users/sample/Workspace/tinkeroo ended (exit 0, $0.42)',
-        '2026-11-24T09:30:00Z started a run in /Users/sample/Workspace/shoproo',
+        '2026-11-24T09:00:00Z start /Users/sample/Workspace/tinkeroo: model sonnet, effort medium, budget $5, permission acceptEdits',
+        '2026-11-24T09:04:12Z end /Users/sample/Workspace/tinkeroo: exit 0, cost $0.4200',
+        '2026-11-24T09:30:00Z start /Users/sample/Workspace/shoproo: model sonnet, effort medium, budget $5, permission acceptEdits',
       ]
-      return { lines: sampleLines.slice(-count) }
+      const scope = scopeFromEvent(params)
+      const kept = scope === undefined ? sampleLines : filterLogLines(sampleLines, scope)
+      return { lines: kept.slice(-count) }
     },
   }
 
@@ -561,7 +576,7 @@ export function createFakeBridge(): Bridge {
     focusItem: (id) => emit('item.focus', { id }),
     sent: (data) => emit('route.sent', data),
     hint: (data) => emit('hint.show', data),
-    showLog: () => emit('autolog.show', {}),
+    showLog: (data) => emit('autolog.show', data ?? {}),
     draw: (on) => setDrawing(on),
   }
 

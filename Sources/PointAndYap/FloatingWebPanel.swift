@@ -40,13 +40,19 @@ enum FloatingRoute: String {
 enum FloatingPageMessage: Equatable {
     case size(width: Double, height: Double)
     case open(itemId: String)
-    case openLog(folder: String)
+    case openLog(AutoStart.LogScope)
+    case wakeAgain(itemId: String)
 
     static func parse(_ body: [String: Any]) -> FloatingPageMessage? {
         switch body["kind"] as? String {
+        case "wakeAgain":
+            guard let itemId = body["itemId"] as? String, !itemId.isEmpty else { return nil }
+            return .wakeAgain(itemId: itemId)
         case "openLog":
             guard let folder = body["folder"] as? String, !folder.isEmpty else { return nil }
-            return .openLog(folder: folder)
+            let since = (body["since"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+            let until = (body["until"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+            return .openLog(AutoStart.LogScope(folder: folder, since: since, until: until))
         case "size":
             guard let width = number(body["width"]), let height = number(body["height"]), width >= 0, height >= 0 else { return nil }
             return .size(width: width, height: height)
@@ -110,7 +116,8 @@ final class FloatingWebPanel {
     private let host: WebHost
     private let state: AppState
     private let openItem: (String) -> Void
-    private let openLog: (String) -> Void
+    private let openLog: (AutoStart.LogScope) -> Void
+    private let wakeAgain: (String) -> Void
     private(set) var isShown = false
     private var placed = false
     private var hasContent = false
@@ -129,11 +136,13 @@ final class FloatingWebPanel {
     var frame: NSRect { panel.frame }
 
     init(route: FloatingRoute, bridge: WebBridge, state: AppState, openItem: @escaping (String) -> Void,
-         openLog: @escaping (String) -> Void = { _ in }) {
+         openLog: @escaping (AutoStart.LogScope) -> Void = { _ in },
+         wakeAgain: @escaping (String) -> Void = { _ in }) {
         self.route = route
         self.state = state
         self.openItem = openItem
         self.openLog = openLog
+        self.wakeAgain = wakeAgain
         host = WebHost(bridge: bridge, route: route.rawValue)
         panel = FloatingNSPanel(contentRect: NSRect(origin: .zero, size: route.defaultSize), styleMask: [.borderless, .nonactivatingPanel],
                                 backing: .buffered, defer: false)
@@ -235,7 +244,8 @@ final class FloatingWebPanel {
         switch FloatingPageMessage.parse(body) {
         case .size(let width, let height)?: apply(width: width, height: height)
         case .open(let itemId)?: openItem(itemId)
-        case .openLog(let folder)?: openLog(folder)
+        case .openLog(let scope)?: openLog(scope)
+        case .wakeAgain(let itemId)?: wakeAgain(itemId)
         case nil: break
         }
     }
@@ -264,20 +274,24 @@ final class FloatingSurfaces {
     private let state: AppState
     private let makeBridge: () -> WebBridge
     private let openItem: (String) -> Void
-    private let openLog: (String) -> Void
+    private let openLog: (AutoStart.LogScope) -> Void
+    private let wakeAgain: (String) -> Void
     private var panels: [FloatingRoute: FloatingWebPanel] = [:]
 
     init(state: AppState, makeBridge: @escaping () -> WebBridge, openItem: @escaping (String) -> Void,
-         openLog: @escaping (String) -> Void = { _ in }) {
+         openLog: @escaping (AutoStart.LogScope) -> Void = { _ in },
+         wakeAgain: @escaping (String) -> Void = { _ in }) {
         self.state = state
         self.makeBridge = makeBridge
         self.openItem = openItem
         self.openLog = openLog
+        self.wakeAgain = wakeAgain
     }
 
     private func panel(for route: FloatingRoute) -> FloatingWebPanel {
         if let existing = panels[route] { return existing }
-        let made = FloatingWebPanel(route: route, bridge: makeBridge(), state: state, openItem: openItem, openLog: openLog)
+        let made = FloatingWebPanel(route: route, bridge: makeBridge(), state: state, openItem: openItem, openLog: openLog,
+                                    wakeAgain: wakeAgain)
         panels[route] = made
         return made
     }

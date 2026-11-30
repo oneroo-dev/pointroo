@@ -7,6 +7,8 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RooButton, RooIconButton, RooSelect, RooSwitch } from '@roo/kit/controls'
 import { RooCollapse, RooIcon, RooSettingRow, RooSettingsGroup, RooStateMark } from '@roo/kit'
 import type { AutoStartChoiceKey, BridgeAutoRun, BridgeLastAutoRun, PermissionName, SettingKey, SettingValue, SettingsValues } from '../types'
+import { logDescription, logTitle } from '../autoRunLogScope'
+import type { AutoRunLogScope } from '../autoRunLogScope'
 import SetupChecklist from './SetupChecklist.vue'
 import WakeSettings from './WakeSettings.vue'
 import type { SetupRow, WakeSettingsView } from './types'
@@ -49,6 +51,8 @@ const props = withDefaults(
     now?: number | undefined
     /** The newest lines of the auto-start log. Left out while the log panel is closed. */
     logLines?: string[] | undefined
+    /** Set when the log shows one run only (opened from an ended run card): the title names the project and Show all appears. */
+    logScope?: AutoRunLogScope | undefined
     /** The log is being read now. */
     logLoading?: boolean
     loading?: boolean
@@ -59,7 +63,7 @@ const props = withDefaults(
     /** The Wake group after the agents group. Left out while the app does not answer: the group is not drawn. */
     wake?: WakeSettingsView | undefined
   }>(),
-  { setupRows: undefined, wake: undefined, permissions: undefined, autoRuns: undefined, lastAutoRun: undefined, stopping: () => [], now: undefined, logLines: undefined, logLoading: false, loading: false, moreOpen: false },
+  { setupRows: undefined, wake: undefined, permissions: undefined, autoRuns: undefined, lastAutoRun: undefined, stopping: () => [], now: undefined, logLines: undefined, logScope: undefined, logLoading: false, loading: false, moreOpen: false },
 )
 
 const logOpen = computed(() => props.logLines !== undefined || props.logLoading)
@@ -98,6 +102,7 @@ const emit = defineEmits<{
   stopRun: [project: string]
   loadLog: []
   hideLog: []
+  showAllLog: []
   useAnotherPort: []
   checkUpdates: []
   setupAction: [rowId: string]
@@ -306,15 +311,16 @@ function onLanguage(value: string | undefined): void {
           <RooSettingRow label="History" :description="historyText">
             <RooButton v-if="!logOpen" variant="ghost" size="sm" aria-label="Show the log" @click="emit('loadLog')">Log</RooButton>
           </RooSettingRow>
-          <RooSettingRow v-if="logOpen" label="Log" description="What Auto-start did, newest last." stack>
+          <RooSettingRow v-if="logOpen" :label="logTitle(logScope)" :description="logDescription(logScope)" stack>
             <div class="log">
               <div ref="logBox" class="log-box" tabindex="0" role="log" aria-label="Auto-start log">
                 <span v-if="logLines === undefined" class="log-note">Loading...</span>
-                <span v-else-if="logLines.length === 0" class="log-note">No runs yet.</span>
+                <span v-else-if="logLines.length === 0" class="log-note">{{ logScope === undefined ? 'No runs yet.' : 'No lines for this run.' }}</span>
                 <div v-for="(line, index) in logLines" v-else :key="index" class="log-line">{{ line }}</div>
               </div>
               <div class="log-buttons">
                 <RooButton variant="secondary" size="sm" :disabled="logLoading" aria-label="Refresh the log" @click="emit('loadLog')">Refresh</RooButton>
+                <RooButton v-if="logScope !== undefined" variant="secondary" size="sm" :disabled="logLoading" aria-label="Show the whole log" @click="emit('showAllLog')">Show all</RooButton>
                 <RooButton variant="secondary" size="sm" aria-label="Hide the log" @click="emit('hideLog')">Hide</RooButton>
               </div>
             </div>

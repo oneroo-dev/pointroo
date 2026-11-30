@@ -62,6 +62,7 @@ const minimalParams: Record<BridgeMethod, Record<string, unknown>> = {
   'setup.action': { id: 'connect' },
   'wake.get': {},
   'wake.set': { enabled: true },
+  'wake.again': { id: 'nothing' },
 }
 
 /** The keys of an interface in types.ts: quoted names at the first indent level, like `  'items.list': {...}`. */

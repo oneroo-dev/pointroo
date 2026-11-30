@@ -3,7 +3,7 @@
 // parent. macOS draws the real window buttons, so the bar only leaves the inset for them.
 // One bar (Record, Search, Settings), then the project chips, then the queue. From 900 px the open recording shows beside the
 // queue; below that it is its own page with a way back. There is no sidebar, no Now / Done row and no footer: Done is one quiet
-// button at the end of the chips.
+// button at the end of the chips. With one project chosen, a quiet History button beside it shows that project's finished work.
 import { computed, nextTick, ref, watch } from 'vue'
 import { RooButton, RooChip, RooIconButton, RooInput, RooTooltip } from '@roo/kit/controls'
 import { RooAppMark, RooBar, RooBarChip, RooEmpty, RooIcon, RooKbd, RooSkeleton, RooToast, RooWindow } from '@roo/kit'
@@ -11,10 +11,11 @@ import { RooMenu, RooMenuItem } from '@roo/kit/overlays'
 import AppGlyph from './AppGlyph.vue'
 import ItemDetail from './ItemDetail.vue'
 import ItemList from './ItemList.vue'
+import HistoryView from './HistoryView.vue'
 import SearchView from './SearchView.vue'
 import StatusBanner from './StatusBanner.vue'
 import { orderProjects, visibleProjects } from './projects'
-import type { SearchFilter } from '../types'
+import type { BridgeItem, SearchFilter } from '../types'
 import type { Item, MainBanner, MainTab, MainToast, Project, RecordingView, SearchHit } from './types'
 
 const props = withDefaults(
@@ -50,6 +51,11 @@ const props = withDefaults(
     searchHits?: SearchHit[]
     searchLoading?: boolean
     searchError?: string | undefined
+    /** The done items of the chosen project, from items.list (F5). The History view sorts and searches them. */
+    historyItems?: BridgeItem[]
+    historyLoading?: boolean
+    /** The History search box starts with these words (the mockups). */
+    historyQuery?: string
   }>(),
   {
     selectedItem: undefined,
@@ -70,6 +76,9 @@ const props = withDefaults(
     searchHits: () => [],
     searchLoading: false,
     searchError: undefined,
+    historyItems: () => [],
+    historyLoading: false,
+    historyQuery: '',
   },
 )
 
@@ -88,6 +97,7 @@ const emit = defineEmits<{
   reopen: [itemId: string]
   copy: [itemId: string]
   reveal: [itemId: string]
+  wakeAgain: [itemId: string]
   answer: [item: Item, text: string]
   later: [item: Item]
   loadRecording: [session: string]
@@ -103,9 +113,12 @@ const emit = defineEmits<{
   openSearch: []
   closeSearch: []
   openResult: [itemId: string]
+  /** The History view needs the done items of this project (its id is its folder). */
+  loadHistory: [projectId: string]
 }>()
 
 const tab = defineModel<MainTab>('tab', { default: 'now' })
+const historyOpen = defineModel<boolean>('historyOpen', { default: false })
 const filter = defineModel<string>('filter', { default: 'all' })
 const searchQuery = defineModel<string>('searchQuery', { default: '' })
 const searchStatus = defineModel<SearchFilter>('searchStatus', { default: 'all' })
@@ -131,7 +144,7 @@ function onSearchEnter(): void {
 
 const isWide = computed(() => props.width >= 900)
 // The results use the whole window, as in the search mockups: no recording beside them while they show.
-const showPane = computed(() => isWide.value && !showSearch.value && props.items.length > 0)
+const showPane = computed(() => isWide.value && !showSearch.value && !showHistory.value && props.items.length > 0)
 // Below 900 px an open recording takes the whole column, with a way back to the queue.
 const showDetailPage = computed(() => !isWide.value && !showSearch.value && props.detailOpen && props.selectedItem !== undefined && props.items.length > 0)
 const isEmptyList = computed(() => props.items.length === 0)
@@ -156,10 +169,24 @@ function chipTip(project: Project): string {
 function chooseFilter(projectId: string): void {
   filter.value = projectId
   if (!isWide.value) emit('closeDetail')
+  // History belongs to one project: All closes it, another project shows that project's history.
+  if (projectId === 'all') historyOpen.value = false
+  else if (historyOpen.value) emit('loadHistory', projectId)
 }
 
 function toggleDone(): void {
+  historyOpen.value = false
   tab.value = isDoneTab.value ? 'now' : 'done'
+  if (!isWide.value) emit('closeDetail')
+}
+
+// The History button shows once one project is chosen. It opens that project's finished work in place of the queue.
+const chosenProject = computed(() => props.projects.find((project) => project.id === filter.value))
+const showHistory = computed(() => historyOpen.value && chosenProject.value !== undefined && !showSearch.value)
+
+function toggleHistory(): void {
+  historyOpen.value = !historyOpen.value
+  if (historyOpen.value) emit('loadHistory', filter.value)
   if (!isWide.value) emit('closeDetail')
 }
 
@@ -247,6 +274,7 @@ function onBarPress(event: MouseEvent): void {
               <RooMenuItem v-for="project in chips.hidden" :key="project.id" :hint="project.count > 0 ? String(project.count) : ''" @select="chooseFilter(project.id)">{{ project.name }}</RooMenuItem>
             </RooMenu>
             <span class="chips-spacer" />
+            <RooButton v-if="chosenProject" :variant="showHistory ? 'secondary' : 'ghost'" size="sm" :aria-pressed="showHistory" @click="toggleHistory">History</RooButton>
             <RooButton :variant="isDoneTab ? 'secondary' : 'ghost'" size="sm" :aria-pressed="isDoneTab" @click="toggleDone">
               Done<span v-if="doneCount > 0" class="chip-count">{{ doneCount }}</span>
             </RooButton>
@@ -263,6 +291,15 @@ function onBarPress(event: MouseEvent): void {
                 :error="searchError"
                 @open="(itemId) => emit('openResult', itemId)"
                 @clear="emit('closeSearch')"
+              />
+
+              <HistoryView
+                v-else-if="showHistory && chosenProject"
+                :key="chosenProject.id"
+                :project-name="chosenProject.name"
+                :items="historyItems"
+                :loading="historyLoading"
+                :initial-query="historyQuery"
               />
 
               <div v-else-if="isEmptyList" class="empty">
@@ -282,6 +319,7 @@ function onBarPress(event: MouseEvent): void {
                 :recording="recording"
                 :recording-open="recordingOpen"
                 back
+                @wake-again="(itemId) => emit('wakeAgain', itemId)"
                 @back="emit('closeDetail')"
                 @send="(itemId, projectId) => emit('send', itemId, projectId)"
                 @move="(itemId, projectId) => emit('move', itemId, projectId)"
@@ -317,6 +355,7 @@ function onBarPress(event: MouseEvent): void {
                 :projects="projects"
                 :recording="recording"
                 :recording-open="recordingOpen"
+                @wake-again="(itemId) => emit('wakeAgain', itemId)"
                 @send="(itemId, projectId) => emit('send', itemId, projectId)"
                 @move="(itemId, projectId) => emit('move', itemId, projectId)"
                 @done="(itemId) => emit('done', itemId)"

@@ -84,9 +84,9 @@ const lastAutoRun =
 const logLines =
   props.scenario === 'settings-auto-start-log'
     ? [
-        '2026-11-24T09:00:00Z started a run in /Users/sample/Workspace/tinkeroo',
-        '2026-11-24T09:04:12Z run in /Users/sample/Workspace/tinkeroo ended (exit 0, $0.42)',
-        '2026-11-24T09:30:00Z started a run in /Users/sample/Workspace/shoproo',
+        '2026-11-24T09:00:00Z start /Users/sample/Workspace/tinkeroo: model sonnet, effort medium, budget $5, permission acceptEdits',
+        '2026-11-24T09:04:12Z end /Users/sample/Workspace/tinkeroo: exit 0, cost $0.4200',
+        '2026-11-24T09:30:00Z start /Users/sample/Workspace/shoproo: model sonnet, effort medium, budget $5, permission acceptEdits',
       ]
     : undefined
 const settingsClock =Date.parse('2026-11-24T10:44:00Z')

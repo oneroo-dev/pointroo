@@ -23,6 +23,8 @@ import type {
   SettingValue,
   SettingsValues,
 } from './types'
+import { logRequest, scopeFromEvent } from './autoRunLogScope'
+import type { AutoRunLogScope, AutoRunLogShowData } from './autoRunLogScope'
 import { projectFor } from './parts/projects'
 import { sentSeconds } from './floatModel'
 import { matchQuestions, toRecordingView, toSetupRows, toViewItem, toViewProjects, toWakeSettings } from './viewModel'
@@ -74,6 +76,12 @@ export function createStore(bridge: Bridge, options: StoreOptions = {}) {
   const loading = ref(true)
   const tab = ref<MainTab>('now')
   const filter = ref('all')
+  /** The History view of the chosen project is open (F5). Its done items come from items.list with status done and that project. */
+  const historyOpen = ref(false)
+  const historyItems = ref<BridgeItem[]>([])
+  const historyLoading = ref(false)
+  /** The project whose history was asked for last. A reply for another project is thrown away. */
+  let historyProject: string | undefined
   const selectedId = ref<string | undefined>(undefined)
   const toast = ref<MainToast | undefined>(undefined)
   /** The project folders whose auto-start run has been asked to stop and has not answered yet. */
@@ -81,6 +89,8 @@ export function createStore(bridge: Bridge, options: StoreOptions = {}) {
   /** The newest lines of the auto-start log while the log panel is open. Undefined when the panel is closed. */
   const autoRunLog = ref<string[] | undefined>(undefined)
   const autoRunLogLoading = ref(false)
+  /** Set while the log panel shows one run only (opened from an ended run card). Undefined: the whole log. */
+  const autoRunLogScope = ref<AutoRunLogScope | undefined>(undefined)
   const now = ref(new Date())
   const view = ref<'queue' | 'settings'>('queue')
   const settings = ref<SettingsValues>({})
@@ -314,9 +324,30 @@ export function createStore(bridge: Bridge, options: StoreOptions = {}) {
     return changeWake({ owners: [{ project: projectId, owner }] })
   }
 
+  /** The finished items of one project (its id is its folder), for the History view. Nothing is shown from a project that is no longer asked for. */
+  async function loadHistory(projectId: string): Promise<void> {
+    // Another project: the old rows go and the placeholder shows. The same project again (a refresh) keeps its rows while it asks.
+    if (historyProject !== projectId) {
+      historyItems.value = []
+      historyLoading.value = true
+    }
+    historyProject = projectId
+    try {
+      const reply = await bridge.call('items.list', { status: 'done', project: projectId })
+      if (historyProject !== projectId) return
+      historyItems.value = 'items' in reply ? reply.items : []
+    } catch (error) {
+      if (historyProject === projectId) historyItems.value = []
+      fail(error)
+    } finally {
+      if (historyProject === projectId) historyLoading.value = false
+    }
+  }
+
   async function runRefresh(): Promise<void> {
     try {
-      await Promise.all([loadItems(), loadRecentDone(), loadProjects(), loadQuestions(), loadStatus()])
+      const historyReload = historyOpen.value && filter.value !== 'all' ? loadHistory(filter.value) : Promise.resolve()
+      await Promise.all([loadItems(), loadRecentDone(), loadProjects(), loadQuestions(), loadStatus(), historyReload])
     } catch (error) {
       fail(error)
     } finally {
@@ -419,7 +450,7 @@ export function createStore(bridge: Bridge, options: StoreOptions = {}) {
         setupLoaded.value = true
       }),
       bridge.on('hint.show', showHint),
-      bridge.on('autolog.show', () => void showAutoRunLog()),
+      bridge.on('autolog.show', (data) => void showAutoRunLog(data)),
       ...listenToFloatingEvents(),
     ]
     void refresh()
@@ -690,6 +721,10 @@ export function createStore(bridge: Bridge, options: StoreOptions = {}) {
     return act(() => bridge.call('items.reopen', { id: itemId }), 'Open again')
   }
 
+  function wakeAgain(itemId: string): Promise<void> {
+    return act(() => bridge.call('wake.again', { id: itemId }), 'Waking again')
+  }
+
   async function trash(itemId: string): Promise<void> {
     await act(() => bridge.call('items.trash', { id: itemId }), 'Moved to Trash')
     if (selectedId.value === itemId) selectedId.value = undefined
@@ -784,7 +819,7 @@ export function createStore(bridge: Bridge, options: StoreOptions = {}) {
   async function loadAutoRunLog(): Promise<void> {
     autoRunLogLoading.value = true
     try {
-      autoRunLog.value = (await bridge.call('autoRuns.log', { lines: autoRunLogLines })).lines
+      autoRunLog.value = (await bridge.call('autoRuns.log', logRequest(autoRunLogLines, autoRunLogScope.value))).lines
     } catch (error) {
       fail(error)
     } finally {
@@ -792,16 +827,27 @@ export function createStore(bridge: Bridge, options: StoreOptions = {}) {
     }
   }
 
-  /** The app asked for the log (autolog.show): open Settings, then read the log into its panel, as the Show log button does. */
-  async function showAutoRunLog(): Promise<void> {
+  /**
+   * The app asked for the log (autolog.show): open Settings, then read the log into its panel, as the Show log button does.
+   * With a folder in the event the panel shows only that run's lines (R46) until Show all.
+   */
+  async function showAutoRunLog(data?: AutoRunLogShowData): Promise<void> {
     closeSearch()
+    autoRunLogScope.value = scopeFromEvent(data)
     await openSettings()
     await loadAutoRunLog()
   }
 
-  /** Hide on the log panel: the lines are forgotten, so the next Show log reads them fresh. */
+  /** Show all on a one-run log: the same panel, now with the whole log. */
+  async function showWholeAutoRunLog(): Promise<void> {
+    autoRunLogScope.value = undefined
+    await loadAutoRunLog()
+  }
+
+  /** Hide on the log panel: the lines and the one-run choice are forgotten, so the next Show log reads the whole log fresh. */
   function hideAutoRunLog(): void {
     autoRunLog.value = undefined
+    autoRunLogScope.value = undefined
   }
 
   /** Asks the app to move the agents server to the next free port. */
@@ -881,13 +927,19 @@ export function createStore(bridge: Bridge, options: StoreOptions = {}) {
   /** Cmd+1 to 9 jump to the project at that place in the sidebar. */
   function selectProjectNumber(number: number): void {
     const project = projects.value[number - 1]
-    if (project !== undefined) filter.value = project.id
+    if (project === undefined) return
+    filter.value = project.id
+    if (historyOpen.value) void loadHistory(project.id)
   }
 
   return reactive({
     loading,
     tab,
     filter,
+    historyOpen,
+    historyItems,
+    historyLoading,
+    loadHistory,
     selectedId,
     toast,
     recording,
@@ -946,6 +998,7 @@ export function createStore(bridge: Bridge, options: StoreOptions = {}) {
     undo,
     done,
     reopen,
+    wakeAgain,
     trash,
     copyFor,
     copyText,
@@ -960,8 +1013,10 @@ export function createStore(bridge: Bridge, options: StoreOptions = {}) {
     stoppingRuns,
     autoRunLog,
     autoRunLogLoading,
+    autoRunLogScope,
     loadAutoRunLog,
     showAutoRunLog,
+    showWholeAutoRunLog,
     hideAutoRunLog,
     select,
     selectProjectNumber,

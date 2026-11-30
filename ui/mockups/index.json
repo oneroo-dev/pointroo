@@ -60,6 +60,7 @@
     "SearchLiveEmpty",
     "SearchLiveLoading",
     "SearchLiveError",
+    "ProjectHistoryLive",
     "FloatPillLive",
     "FloatPillLiveDrawing",
     "FloatPillLiveProcessing",
@@ -69,6 +70,7 @@
     "FloatNoticeQuestionLive",
     "FloatNoticeAutoRunLive",
     "FloatNoticeWakeFailedLive",
+    "AutoLogOneRunLive",
     "MenuBarMenu",
     "HowItWorks"
   ],
@@ -131,6 +133,7 @@
     "SearchLiveEmpty": "Real window: search, no results",
     "SearchLiveLoading": "Real window: search, loading",
     "SearchLiveError": "Real window: search, error",
+    "ProjectHistoryLive": "Real window: project history, empty and no match",
     "FloatPillLive": "Real panel: pill, recording",
     "FloatPillLiveDrawing": "Real panel: pill, drawing (Option held)",
     "FloatPillLiveProcessing": "Real panel: pill, making items",
@@ -140,6 +143,7 @@
     "FloatNoticeQuestionLive": "Real panel: notice, question",
     "FloatNoticeAutoRunLive": "Real panel: notice, auto run ended",
     "FloatNoticeWakeFailedLive": "Real panel: notice, wake failed",
+    "AutoLogOneRunLive": "Real screen: auto-start log for one run, then Show all",
     "MenuBarMenu": "Menu bar menu",
     "HowItWorks": "How it works"
   }

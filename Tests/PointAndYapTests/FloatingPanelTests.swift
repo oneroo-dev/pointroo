@@ -52,6 +52,11 @@ final class FloatingPanelTests: XCTestCase {
         XCTAssertEqual(FloatingPageMessage.parse(["kind": "size", "width": 392, "height": 88.5]), .size(width: 392, height: 88.5))
         XCTAssertEqual(FloatingPageMessage.parse(["kind": "size", "width": 0, "height": 0]), .size(width: 0, height: 0))
         XCTAssertEqual(FloatingPageMessage.parse(["kind": "open", "itemId": "s#1"]), .open(itemId: "s#1"))
+        XCTAssertEqual(FloatingPageMessage.parse(["kind": "openLog", "folder": "/work/shop"]), .openLog(AutoStart.LogScope(folder: "/work/shop", since: nil, until: nil)))
+        XCTAssertEqual(FloatingPageMessage.parse(["kind": "openLog", "folder": "/work/shop", "since": "2026-11-24T09:00:00Z", "until": "2026-11-24T09:04:12Z"]),
+                       .openLog(AutoStart.LogScope(folder: "/work/shop", since: "2026-11-24T09:00:00Z", until: "2026-11-24T09:04:12Z")))
+        XCTAssertNil(FloatingPageMessage.parse(["kind": "openLog", "folder": ""]))
+        XCTAssertEqual(AutoStart.LogScope(folder: "/work/shop", since: "a", until: nil).eventData as NSDictionary, ["folder": "/work/shop", "since": "a"] as NSDictionary)
         XCTAssertNil(FloatingPageMessage.parse(["kind": "size", "width": 392]))
         XCTAssertNil(FloatingPageMessage.parse(["kind": "size", "width": -1, "height": 10]))
         XCTAssertNil(FloatingPageMessage.parse(["kind": "open", "itemId": ""]))

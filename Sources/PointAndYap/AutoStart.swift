@@ -163,6 +163,62 @@ enum AutoStart {
         return Array(allLines.suffix(count))
     }
 
+    /// How many seconds after a run's end time its last log line may still count as the run's (the "end" line is written just after
+    /// the end time is taken, and log times are whole seconds).
+    static let logEndGraceSeconds: TimeInterval = 2
+
+    /// One run's slice of the log (R46): the project folder, and the start and end of the run as ISO text. The text goes to the page
+    /// unchanged (autolog.show), and autoRuns.log reads it as dates.
+    struct LogScope: Equatable {
+        var folder: String
+        var since: String?
+        var until: String?
+
+        /// The autolog.show event data: folder, and since and until only when known.
+        var eventData: [String: Any] {
+            var out: [String: Any] = ["folder": folder]
+            if let since { out["since"] = since }
+            if let until { out["until"] = until }
+            return out
+        }
+    }
+
+    /// Reads an ISO8601 date, with or without fractions of a second. Nil when the text is not one.
+    static func parseLogDate(_ text: String) -> Date? {
+        if let date = ISO8601DateFormatter().date(from: text) { return date }
+        let withFractions = ISO8601DateFormatter()
+        withFractions.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return withFractions.date(from: text)
+    }
+
+    /// True when the folder is named in the line as a whole word, so "start /a/b: ..." matches /a/b but not /a/bc.
+    static func logLine(_ line: String, names folder: String) -> Bool {
+        var wanted = folder
+        if wanted.count > 1, wanted.hasSuffix("/") { wanted.removeLast() }
+        if wanted.isEmpty { return false }
+        var searchStart = line.startIndex
+        while let found = line.range(of: wanted, range: searchStart..<line.endIndex) {
+            let beforeIsSpace = found.lowerBound > line.startIndex && line[line.index(before: found.lowerBound)] == " "
+            let after = found.upperBound < line.endIndex ? line[found.upperBound] : nil
+            if beforeIsSpace, after == nil || after == ":" || after == " " { return true }
+            searchStart = line.index(after: found.lowerBound)
+        }
+        return false
+    }
+
+    /// The lines that belong to one run: the folder is named (when given), and the line time is from `since` to `until` plus the
+    /// grace, both ends included (when given). A line with no readable time is left out when a time limit is given.
+    static func filterLog(_ lines: [String], folder: String?, since: Date?, until: Date?) -> [String] {
+        lines.filter { line in
+            if let folder, !logLine(line, names: folder) { return false }
+            if since == nil, until == nil { return true }
+            guard let first = line.split(separator: " ", maxSplits: 1).first, let time = ISO8601DateFormatter().date(from: String(first)) else { return false }
+            if let since, time < since { return false }
+            if let until, time > until.addingTimeInterval(logEndGraceSeconds) { return false }
+            return true
+        }
+    }
+
     /// The real process starter: runs the CLI in the folder, collects what it prints, and calls `completion` once when it ends.
     /// It returns a stopper for the run: terminate() asks the process to end (SIGTERM), kill() ends it for sure (SIGKILL) if it still runs.
     static func startProcess(_ request: AutoStartRunner.Request, completion: @escaping @Sendable (AutoStartRunner.Outcome) -> Void) throws -> AutoStartRunner.Stopper {
@@ -453,11 +509,14 @@ final class AutoStartRunner: @unchecked Sendable {
     }
 
     private func finish(folder: String, key: String, outcome: Outcome) {
+        lock.lock()
+        let startedAt = going[key]
+        lock.unlock()
         release(key)
         let cost = AutoStart.cost(fromOutput: outcome.output)
         record(folder: folder, exitCode: outcome.exitCode, cost: cost)
         let endedFolder = AutoStart.key(for: folder)
-        onEnded(AutoRunNotices.Entry(folder: endedFolder, project: projectName(endedFolder), endedAt: now(), exitCode: outcome.exitCode, cost: cost))
+        onEnded(AutoRunNotices.Entry(folder: endedFolder, project: projectName(endedFolder), startedAt: startedAt, endedAt: now(), exitCode: outcome.exitCode, cost: cost))
         let costText = cost.map { ", cost $\(String(format: "%.4f", $0))" } ?? ""
         log("end \(folder): exit \(outcome.exitCode)\(costText)")
         onChange()

@@ -31,7 +31,7 @@ import Foundation
 ///   hint.show          {message, tone, actionLabel?, action?}   a short message for the page's toast (tone is "ok", "muted" or "warn").
 ///                      action is a setup.action id the button runs (the speech Retry). Sent to the kit main window's page by the app
 ///                      (WebHost.showHint), not by the timer; if the page has not loaded yet it is sent right after the load.
-///   autolog.show       {}                          "Open log" on an ended auto run card: the main window page opens Settings and shows the
+///   autolog.show       {folder?, since?, until?}   "Open log" on an ended auto run card: the main window page opens Settings and shows the
 ///                      auto-start log (it then reads autoRuns.log). Sent to the kit main window's page by the app (WebHost.showAutoRunLog),
 ///                      not by the timer; if the page has not loaded yet it is sent right after the load.
 ///
@@ -102,7 +102,7 @@ import Foundation
 ///                   result {notices: [Notice]}   newest first: done items an agent finished that the user has not seen (never by "you" or
 ///                   "user"), mixed with the pending questions. Done: {kind: "done", id (the item id), agent, project?, projectName?, note?,
 ///                   cropURL? (first crop), afterURL?, at?}. Question: the Question keys plus kind: "question". Auto run ended (not yet seen):
-///                   {kind: "autoRun", id ("autorun:<folder>:<endedAt epoch seconds>"), project (the name), folder, endedAt (ISO date),
+///                   {kind: "autoRun", id ("autorun:<folder>:<endedAt epoch seconds>"), project (the name), folder, startedAt (ISO date, only when known), endedAt (ISO date),
 ///                   exitCode (0 = clean, -1 = could not start), cost? (dollars, only when the run reported one)}.
 ///                   Wake failed (not yet seen; a recording from the last 24 hours whose Claude session could not be woken and that still has an
 ///                   open item): {kind: "wakeFailed", id ("wake:<recording folder>"), itemId (the first open item), project (the name),
@@ -160,9 +160,11 @@ import Foundation
 ///   autoRuns.stop   params {project: string (the folder of a going auto-start run)}
 ///                   result {stopped: bool} (true when a run was going there and was told to stop; false when none was)
 ///                   error bad_params when project is missing or empty
-///   autoRuns.log    params {lines?: whole number 1...200 (default 50)}
-///                   result {lines: [string]} (the newest lines of the auto-start log, newest last; empty when there is no log yet)
-///                   error bad_params when lines is not a whole number from 1 to 200
+///   autoRuns.log    params {lines?: whole number 1...200 (default 50), folder?: non-empty string, since?: ISO date, until?: ISO date}
+///                   result {lines: [string]} (the newest lines of the auto-start log, newest last; empty when there is no log yet).
+///                   folder keeps only the lines that name that project folder; since and until keep only lines whose time is from since to
+///                   until (both included; until gets 2 seconds of grace so a run's last "end" line stays). The count applies to the kept lines.
+///                   error bad_params when lines is not a whole number from 1 to 200, folder is empty or not a string, or since or until is not an ISO date
 ///   setup.status    no params
 ///                   result {rows: [{id, state: "done" | "todo" | "busy", detail?: "denied" | "failed", action?: string}]}
 ///                   rows in this order: applications, microphone, screenRecording, accessibility, claudeCode, tool, stopHook, speech,
@@ -176,6 +178,10 @@ import Foundation
 ///   wake.get        no params
 ///                   result {enabled: bool, owners: [{project: name, owner: "auto" | session id}] (every known project),
 ///                   sessions: [{id, name}] (open Claude sessions that can be woken), last?: {project, name?, at: ISO date} (the newest wake that was sent)}
+///   wake.again      params {id: item id}   runs the wake again for the item's recording (even if that project was already woken), like a new
+///                   recording would; a failed wake also shows its card
+///                   result {result, name?} the new wake record (result as in item.wake below)
+///                   error bad_params (no id), not_found (no such item, or the recording has no project route), not_available (wake switch is off)
 ///   wake.set        params {enabled?: bool, owners?: [{project: name, owner: "auto" | session id}]}
 ///                   enabled is the wakeSessions switch. owners change who owns each named project in owners.json ("auto" removes the entry);
 ///                   the file is written atomically and its first version is kept as owners.json.bak. Projects not named stay as they are.
@@ -292,6 +298,7 @@ final class WebBridge {
         "setup.action": { bridge, params in try bridge.setupAction(params) },
         "wake.get": { bridge, params in try bridge.wakeGet(params) },
         "wake.set": { bridge, params in try bridge.wakeSet(params) },
+        "wake.again": { bridge, params in try bridge.wakeAgain(params) },
     ]
 
     private let defaults: UserDefaults
@@ -325,6 +332,8 @@ final class WebBridge {
     private let runSetupAction: ((String) -> Void)?
     private let supportFolder: URL
     private let sessionsFolder: URL
+    private let recordingFolder: (String) -> URL?
+    private let runWakeAgain: (URL) -> WakeRecord?
 
     /// What recording.start, recording.stop and recording.cancel ask the app to do.
     enum RecordingAction {
@@ -410,7 +419,9 @@ final class WebBridge {
          loadSetup: @escaping () -> [[String: Any]] = { SetupStatus.read() },
          runSetupAction: ((String) -> Void)? = nil,
          supportFolder: URL = Paths.support,
-         sessionsFolder: URL = SessionWake.defaultFolder) {
+         sessionsFolder: URL = SessionWake.defaultFolder,
+         recordingFolder: @escaping (String) -> URL? = { MCPServer.dir($0) },
+         runWakeAgain: @escaping (URL) -> WakeRecord? = { SessionWake.wakeAgain(directory: $0) }) {
         self.defaults = defaults
         self.loadItems = loadItems
         self.findProject = findProject
@@ -442,6 +453,8 @@ final class WebBridge {
         self.runSetupAction = runSetupAction
         self.supportFolder = supportFolder
         self.sessionsFolder = sessionsFolder
+        self.recordingFolder = recordingFolder
+        self.runWakeAgain = runWakeAgain
     }
 
     /// A known project whose folder is this path, or whose name is this text (ignoring case).
@@ -1017,7 +1030,27 @@ final class WebBridge {
 
     private func autoRunsLog(_ params: [String: Any]) throws -> Any {
         let count = try Self.wholeNumber(params["lines"], named: "lines", range: 1...200, defaultValue: 50)
-        return ["lines": readAutoRunLog(count)]
+        let folder = try Self.optionalText(params["folder"], named: "folder")
+        let since = try Self.optionalLogDate(params["since"], named: "since")
+        let until = try Self.optionalLogDate(params["until"], named: "until")
+        if folder == nil, since == nil, until == nil { return ["lines": readAutoRunLog(count)] }
+        // The log keeps at most 1000 lines, so the filter reads them all and the count then applies to the kept lines.
+        let kept = AutoStart.filterLog(readAutoRunLog(1000), folder: folder, since: since, until: until)
+        return ["lines": Array(kept.suffix(count))]
+    }
+
+    /// A text param that may be left out: nil when missing, bad_params when it is not a non-empty string.
+    private static func optionalText(_ value: Any?, named name: String) throws -> String? {
+        guard let value else { return nil }
+        guard let text = value as? String, !text.isEmpty else { throw Failure(code: "bad_params", message: "\(name) must be a non-empty string.") }
+        return text
+    }
+
+    /// An ISO date param that may be left out: nil when missing, bad_params when it is not a date.
+    private static func optionalLogDate(_ value: Any?, named name: String) throws -> Date? {
+        guard let text = try optionalText(value, named: name) else { return nil }
+        guard let date = AutoStart.parseLogDate(text) else { throw Failure(code: "bad_params", message: "\(name) must be an ISO date like 2026-11-24T09:00:00Z.") }
+        return date
     }
 
     private func setupStatus(_ params: [String: Any]) throws -> Any {
@@ -1066,6 +1099,20 @@ final class WebBridge {
 
     private func wakeGet(_ params: [String: Any]) throws -> Any {
         wakeResult()
+    }
+
+    private func wakeAgain(_ params: [String: Any]) throws -> Any {
+        guard let id = params["id"] as? String, !id.isEmpty else { throw Failure(code: "bad_params", message: "id is needed.") }
+        guard let item = loadItems().first(where: { $0.id == id }) else { throw Failure(code: "not_found", message: "No item \(id).") }
+        guard let folder = recordingFolder(item.session), Router.readRoute(folder) != nil else {
+            throw Failure(code: "not_found", message: "No project route for item \(id).")
+        }
+        guard let record = runWakeAgain(folder) else {
+            throw Failure(code: "not_available", message: "Waking Claude sessions is switched off.")
+        }
+        var out: [String: Any] = ["result": record.result]
+        if let name = record.name { out["name"] = name }
+        return out
     }
 
     private func wakeSet(_ params: [String: Any]) throws -> Any {
