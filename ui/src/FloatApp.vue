@@ -74,7 +74,7 @@ async function onSayMore(itemId: string): Promise<void> {
 }
 
 function onOpenLog(shown: AutoRunNotice): void {
-  postFloatMessage({ kind: 'openLog', folder: shown.folder })
+  postFloatMessage({ kind: 'openLog', folder: shown.folder, ...(shown.startedAt === undefined ? {} : { since: shown.startedAt }), until: shown.endedAt })
   void store.markNoticesSeen([shown.id])
 }
 

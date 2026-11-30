@@ -577,6 +577,65 @@ final class AutoStartTests: XCTestCase {
         }
     }
 
+    private let oneRunLogLines = [
+        "2026-11-24T08:59:59Z end /work/shop: exit 0, cost $0.1000",
+        "2026-11-24T09:00:00Z start /work/shop: model sonnet",
+        "2026-11-24T09:02:00Z start /work/shopping: model sonnet",
+        "2026-11-24T09:04:12Z end /work/shop: exit 0, cost $0.4200",
+        "2026-11-24T09:04:14Z skipped /work/shop: a live session",
+        "2026-11-24T09:04:15Z start /work/shop: model sonnet",
+    ]
+
+    private func scopedLogReply(_ params: [String: Any]) throws -> (lines: [String]?, code: String?) {
+        let lines = oneRunLogLines
+        let subject = WebBridge(defaults: defaults, readAutoRunLog: { Array(lines.suffix($0)) })
+        let raw = subject.handle(message: ["id": 1, "method": "autoRuns.log", "params": params])
+        let reply = try T1Support.replyObject(raw)
+        if let result = reply["result"] as? [String: Any] { return (result["lines"] as? [String], nil) }
+        return (nil, try T1Support.errorCode(raw))
+    }
+
+    func testAutoRunsLogWithSinceAndUntilKeepsTheLinesInsideTheRange() throws {
+        let reply = try scopedLogReply(["since": "2026-11-24T09:00:00Z", "until": "2026-11-24T09:04:12Z"])
+        XCTAssertEqual(reply.lines, [oneRunLogLines[1], oneRunLogLines[2], oneRunLogLines[3], oneRunLogLines[4]], "the line 2 seconds after until is inside the grace")
+    }
+
+    func testAutoRunsLogKeepsALineExactlyAtSince() throws {
+        let reply = try scopedLogReply(["since": "2026-11-24T09:00:00Z", "until": "2026-11-24T09:00:00Z"])
+        XCTAssertEqual(reply.lines, [oneRunLogLines[1]])
+    }
+
+    func testAutoRunsLogKeepsALineWithinTheGraceAfterUntilAndDropsOneAfterIt() throws {
+        let reply = try scopedLogReply(["since": "2026-11-24T09:04:00Z", "until": "2026-11-24T09:04:12Z"])
+        XCTAssertEqual(reply.lines, [oneRunLogLines[3], oneRunLogLines[4]], "09:04:14 is inside the 2 second grace, 09:04:15 is not")
+    }
+
+    func testAutoRunsLogWithOnlySinceHasNoEnd() throws {
+        let reply = try scopedLogReply(["since": "2026-11-24T09:04:12Z"])
+        XCTAssertEqual(reply.lines, Array(oneRunLogLines[3...]))
+    }
+
+    func testAutoRunsLogWithAFolderKeepsOnlyLinesNamingThatWholeFolder() throws {
+        let reply = try scopedLogReply(["folder": "/work/shop"])
+        XCTAssertEqual(reply.lines, [oneRunLogLines[0], oneRunLogLines[1], oneRunLogLines[3], oneRunLogLines[4], oneRunLogLines[5]])
+    }
+
+    func testAutoRunsLogAppliesTheCountToTheKeptLines() throws {
+        let reply = try scopedLogReply(["folder": "/work/shop", "since": "2026-11-24T09:00:00Z", "until": "2026-11-24T09:04:12Z", "lines": 1])
+        XCTAssertEqual(reply.lines, [oneRunLogLines[4]], "the newest kept line, not the newest line of the log")
+    }
+
+    func testAutoRunsLogWithoutTimeOrFolderParamsGivesTheWholeLog() throws {
+        let reply = try scopedLogReply([:])
+        XCTAssertEqual(reply.lines, oneRunLogLines)
+    }
+
+    func testAutoRunsLogRejectsBadSinceUntilAndFolder() throws {
+        for params in [["since": "yesterday"], ["until": "2026-13-45"], ["since": 5], ["until": true], ["since": ""], ["folder": ""], ["folder": 5]] as [[String: Any]] {
+            XCTAssertEqual(try scopedLogReply(params).code, "bad_params", "\(params)")
+        }
+    }
+
     func testAfterAMissingCLIALaterRouteCanTryAgain() {
         let harness = Harness()
         harness.cli = nil

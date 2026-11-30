@@ -13,6 +13,8 @@ struct AutoRunNotices {
         var id: String
         var folder: String
         var project: String
+        /// When the run started (R46). Nil for an entry saved by an older app.
+        var startedAt: Date?
         var endedAt: Date
         var exitCode: Int32
         var cost: Double?
@@ -22,19 +24,21 @@ struct AutoRunNotices {
             "autorun:\(folder):\(Int(endedAt.timeIntervalSince1970))"
         }
 
-        init(folder: String, project: String, endedAt: Date, exitCode: Int32, cost: Double?) {
+        init(folder: String, project: String, startedAt: Date? = nil, endedAt: Date, exitCode: Int32, cost: Double?) {
             self.id = Self.makeId(folder: folder, endedAt: endedAt)
             self.folder = folder
             self.project = project
+            self.startedAt = startedAt
             self.endedAt = endedAt
             self.exitCode = exitCode
             self.cost = cost
         }
 
-        /// The notice the page reads: kind autoRun, project (the name), folder, endedAt (ISO date), exitCode, and cost only when there is one.
+        /// The notice the page reads: kind autoRun, project (the name), folder, startedAt (ISO date, only when known), endedAt (ISO date), exitCode, and cost only when there is one.
         var noticeDictionary: [String: Any] {
             var out: [String: Any] = ["kind": "autoRun", "id": id, "project": project, "folder": folder,
                                       "endedAt": ISO8601DateFormatter().string(from: endedAt), "exitCode": Int(exitCode)]
+            if let startedAt { out["startedAt"] = ISO8601DateFormatter().string(from: startedAt) }
             if let cost { out["cost"] = cost }
             return out
         }

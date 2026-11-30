@@ -263,7 +263,9 @@ export interface BridgeMethods {
   // Added by R34 (the Swift side).
   'autoRuns.stop': { params: { project: string }; result: { stopped: boolean } }
   // Added by R37 (the Swift side): the newest lines of the auto-start log, newest last.
-  'autoRuns.log': { params: { lines?: number }; result: { lines: string[] } }
+  // R46 (page side first, Swift in phase 2): folder keeps only the lines about that project folder, since and until (ISO text,
+  // both ends included) keep only the lines inside that time. The count then applies to the kept lines.
+  'autoRuns.log': { params: { lines?: number; folder?: string; since?: string; until?: string }; result: { lines: string[] } }
   // Added by F2 (the Swift side): the Setup checklist and who wakes for each project.
   'setup.status': { params: Record<string, never>; result: { rows: BridgeSetupRow[] } }
   'setup.action': { params: { id: SetupActionId }; result: { rows: BridgeSetupRow[] } }
@@ -334,6 +336,8 @@ export interface AutoRunNotice {
   id: string
   project: string
   folder: string
+  /** ISO date. Left out by an app that does not send it yet (R46): Open log then filters by folder and end time only. */
+  startedAt?: string
   /** ISO date. */
   endedAt: string
   /** 0 is a clean end; anything else counts as an error (-1 = could not start). */
@@ -403,8 +407,11 @@ export interface BridgeEvents {
   'status.changed': BridgeAppStatus
   'setup.changed': { rows: BridgeSetupRow[] }
   'hint.show': BridgeHint
-  /** The "Open log" button of an ended auto run card: the main window opens Settings and shows the auto-start log. */
-  'autolog.show': Record<string, never>
+  /**
+   * The "Open log" button of an ended auto run card: the main window opens Settings and shows the auto-start log. With a folder
+   * (R46) it shows only that run's lines: since is the run's start and until its end. Without data it shows the whole log.
+   */
+  'autolog.show': { folder?: string; since?: string; until?: string }
 }
 
 export type BridgeEventName = keyof BridgeEvents
