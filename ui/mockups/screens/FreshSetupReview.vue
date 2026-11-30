@@ -15,7 +15,7 @@ const sections = [
   { id: 'ready', title: 'Setup when everything is ready', note: 'Every row has a green tick.' },
   { id: 'fresh', title: 'Setup on a fresh Mac', note: 'Each row that is not done has one button. The speech model is still downloading.' },
   { id: 'wake', title: 'Waking Claude sessions', note: 'One switch, who owns each project, and the last wake.' },
-  { id: 'rows', title: 'Item rows with the wake note', note: 'A small line after the time: woke a session, no session, busy, or Claude Code too old. The last frame is the same line in the item view.' },
+  { id: 'rows', title: 'Item rows with the wake note', note: 'A small line after the time: woke a session, no session, busy, or Claude Code too old. The last frame is the "No session to wake" line in the item view, with a small Wake again button.' },
   { id: 'hints', title: 'Hints', note: 'Short messages the app shows when something needs you.' },
 ]
 
@@ -24,7 +24,8 @@ const looks = [
   { name: 'Dark', dark: true },
 ]
 
-const detailItem = wakeItems[0]
+// The item view shows the "No session to wake" line with the Wake again button.
+const detailItem = wakeItems[1]
 </script>
 
 <template>

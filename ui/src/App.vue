@@ -226,6 +226,7 @@ onBeforeUnmount(() => {
       @reopen="store.reopen"
       @copy="store.copyFor"
       @reveal="onReveal"
+      @wake-again="store.wakeAgain"
       @answer="onAnswer"
       @later="onLater"
       @load-recording="store.loadRecording"

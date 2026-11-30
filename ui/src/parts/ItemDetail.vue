@@ -31,6 +31,7 @@ const emit = defineEmits<{
   reopen: [itemId: string]
   copy: [itemId: string]
   reveal: [itemId: string]
+  wakeAgain: [itemId: string]
   answer: [item: Item, text: string]
 }>()
 
@@ -104,7 +105,7 @@ function pick(projectId: string): void {
           <ProjectMenu v-if="canChoose" :name="projectName" :projects="projects" :current-id="currentId" @pick="pick" />
           <template v-else>{{ projectName }}</template>
           <RooTooltip :text="ageTip"><span class="age">{{ `· ${item.age}` }}</span></RooTooltip>
-          <WakeNote v-if="item.wake" :note="item.wake" />
+          <WakeNote v-if="item.wake" :note="item.wake" again @wake-again="emit('wakeAgain', item.id)" />
         </span>
       </span>
       <span class="spacer" />
@@ -235,8 +236,13 @@ function pick(projectId: string): void {
   display: flex;
   min-width: 0;
   align-items: center;
-  gap: var(--roo-space-item);
+  flex-wrap: wrap;
+  gap: 0 var(--roo-space-item);
   white-space: nowrap;
+}
+
+.where > .project-menu {
+  flex: none;
 }
 
 .age {

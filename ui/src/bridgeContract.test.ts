@@ -7,7 +7,9 @@ import typesSource from './types.ts?raw'
 
 /** Names that are real on one side only. Each one needs a reason. Empty today. */
 const swiftOnlyMethods: Record<string, string> = {}
-const typesOnlyMethods: Record<string, string> = {}
+const typesOnlyMethods: Record<string, string> = {
+  'wake.again': 'R48 phase 1 is the page only; the Swift side serves it in phase 2. Remove this line then.',
+}
 const swiftOnlyEvents: Record<string, string> = {}
 const typesOnlyEvents: Record<string, string> = {}
 

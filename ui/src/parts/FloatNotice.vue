@@ -4,7 +4,7 @@
 // `autoRun` is an auto run that ended: the title (with an error mark when it failed), the cost in one muted line (left out when
 // there is none) and Open log.
 // `wakeFailed` is a recording that could not wake its project's Claude session: title with a warn mark, one muted line (the
-// reason) and Open item.
+// reason), Open item and Wake again (the main action, on the right).
 // `question` shows the text (two lines at most), up to three choices with the keys 1 to 3, and Later (L).
 import { RooButton, RooIconButton } from '@roo/kit/controls'
 import { RooChip, RooIcon, RooKbd, RooStateMark } from '@roo/kit'
@@ -14,7 +14,7 @@ import type { Notice } from '../types'
 
 defineProps<{ notice: Notice }>()
 
-const emit = defineEmits<{ open: [itemId: string]; sayMore: [itemId: string]; openLog: [folder: string]; dismiss: []; answer: [text: string]; later: [] }>()
+const emit = defineEmits<{ open: [itemId: string]; sayMore: [itemId: string]; openLog: [folder: string]; wakeAgain: [itemId: string]; dismiss: []; answer: [text: string]; later: [] }>()
 </script>
 
 <template>
@@ -64,7 +64,8 @@ const emit = defineEmits<{ open: [itemId: string]; sayMore: [itemId: string]; op
     </header>
     <p class="notice-cost notice-line">{{ wakeFailedNoticeBody(notice) }}</p>
     <div class="notice-actions notice-buttons">
-      <RooButton variant="secondary" size="sm" @click="emit('open', notice.itemId)">Open item</RooButton>
+      <RooButton :variant="notice.reason === 'no-session' ? 'ghost' : 'secondary'" size="sm" @click="emit('open', notice.itemId)">Open item</RooButton>
+      <RooButton v-if="notice.reason === 'no-session'" variant="secondary" size="sm" @click="emit('wakeAgain', notice.itemId)">Wake again</RooButton>
     </div>
   </FloatingSurface>
 

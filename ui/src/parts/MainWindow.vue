@@ -88,6 +88,7 @@ const emit = defineEmits<{
   reopen: [itemId: string]
   copy: [itemId: string]
   reveal: [itemId: string]
+  wakeAgain: [itemId: string]
   answer: [item: Item, text: string]
   later: [item: Item]
   loadRecording: [session: string]
@@ -282,6 +283,7 @@ function onBarPress(event: MouseEvent): void {
                 :recording="recording"
                 :recording-open="recordingOpen"
                 back
+                @wake-again="(itemId) => emit('wakeAgain', itemId)"
                 @back="emit('closeDetail')"
                 @send="(itemId, projectId) => emit('send', itemId, projectId)"
                 @move="(itemId, projectId) => emit('move', itemId, projectId)"
@@ -317,6 +319,7 @@ function onBarPress(event: MouseEvent): void {
                 :projects="projects"
                 :recording="recording"
                 :recording-open="recordingOpen"
+                @wake-again="(itemId) => emit('wakeAgain', itemId)"
                 @send="(itemId, projectId) => emit('send', itemId, projectId)"
                 @move="(itemId, projectId) => emit('move', itemId, projectId)"
                 @done="(itemId) => emit('done', itemId)"
