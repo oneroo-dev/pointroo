@@ -165,6 +165,64 @@ final class RedactTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: frame), before)
     }
 
+    var fakeKey: String { "sk-" + String(repeating: "q", count: 40) }
+
+    func testRedactTextReplacesAKeyAndKeepsNormalWords() {
+        XCTAssertEqual(Redact.redactText("Paste \(fakeKey) here"), "Paste [redacted] here")
+        XCTAssertEqual(Redact.redactText("Save settings"), "Save settings")
+        XCTAssertEqual(Redact.textMarker, "[redacted]")
+    }
+
+    func testRedactTextReplacesALabelValueOnlyOnce() {
+        XCTAssertEqual(Redact.redactText("token: \(fakeKey)"), "token: [redacted]")
+    }
+
+    func testRedactTextKeepsAGitSha() {
+        let line = "commit da39a3ee5e6b4b0d3255bfef95601890afd80709 fixed it"
+        XCTAssertEqual(Redact.redactText(line), line)
+    }
+
+    func testSecureFieldValueIsDroppedEvenWhenTheSettingIsOff() {
+        let texts = AXProbe.safeTexts(role: "AXTextField", subrole: "AXSecureTextField", title: "Password", label: nil,
+                                      value: "hunter2-not-a-real-one", help: nil, redactSecrets: false)
+        XCTAssertNil(texts.value)
+        XCTAssertEqual(texts.title, "Password")
+        let byRole = AXProbe.safeTexts(role: "AXSecureTextField", subrole: nil, title: nil, label: nil,
+                                       value: "abc", help: nil, redactSecrets: false)
+        XCTAssertNil(byRole.value)
+    }
+
+    func testPlainValueIsKeptWhenTheSettingIsOff() {
+        let texts = AXProbe.safeTexts(role: "AXTextField", subrole: nil, title: fakeKey, label: nil, value: fakeKey, help: nil,
+                                      redactSecrets: false)
+        XCTAssertEqual(texts.value, fakeKey)
+        XCTAssertEqual(texts.title, fakeKey)
+    }
+
+    func testEveryTextFieldIsRedactedWhenTheSettingIsOn() {
+        let texts = AXProbe.safeTexts(role: "AXTextField", subrole: nil, title: "Key \(fakeKey)", label: fakeKey,
+                                      value: fakeKey, help: "use \(fakeKey)", redactSecrets: true)
+        XCTAssertEqual(texts.title, "Key [redacted]")
+        XCTAssertEqual(texts.label, "[redacted]")
+        XCTAssertEqual(texts.value, "[redacted]")
+        XCTAssertEqual(texts.help, "use [redacted]")
+    }
+
+    func testTheSavedElementAndSessionTextNeverHoldTheKey() throws {
+        let texts = AXProbe.safeTexts(role: "AXTextField", subrole: nil, title: nil, label: "API key", value: fakeKey, help: nil,
+                                      redactSecrets: true)
+        let element = Element(role: "AXTextField", subrole: nil, title: nil, label: texts.label, value: texts.value, help: texts.help,
+                              identifier: nil, frame: nil, path: [])
+        let json = String(decoding: try JSONEncoder().encode(element), as: UTF8.self)
+        XCTAssertTrue(json.contains("[redacted]"))
+        XCTAssertFalse(json.contains(fakeKey))
+        let point = PointEvent(index: 0, t: 0, end: 0, at: Pt(x: 0, y: 0), kind: "click", app: nil, bundleID: nil,
+                               window: nil, url: nil, element: element, frame: "frames/001.jpg")
+        let line = Builder.describe(point)
+        XCTAssertTrue(line.contains("[redacted]"))
+        XCTAssertFalse(line.contains(fakeKey))
+    }
+
     func testSkipsFramesThatAreAlreadyRedacted() async throws {
         let (dir, events) = temporarySession()
         try Data().write(to: dir.appendingPathComponent("redacted"))

@@ -64,6 +64,25 @@ enum Redact {
         return found
     }
 
+    /// What replaces a secret in text that is saved with a session.
+    static let textMarker = "[redacted]"
+
+    /// The text with every secret replaced by the marker. Text without secrets comes back unchanged.
+    static func redactText(_ text: String) -> String {
+        let sorted = secretRanges(in: text).sorted { $0.lowerBound < $1.lowerBound }
+        var merged: [Range<String.Index>] = []
+        for range in sorted {
+            if let last = merged.last, range.lowerBound <= last.upperBound {
+                merged[merged.count - 1] = last.lowerBound..<max(last.upperBound, range.upperBound)
+            } else {
+                merged.append(range)
+            }
+        }
+        var result = text
+        for range in merged.reversed() { result.replaceSubrange(range, with: textMarker) }
+        return result
+    }
+
     /// Letters in lower case, upper case, digits and symbols: how many of these four groups the text uses.
     private static func mixedClasses(_ text: String) -> Int {
         var lower = false, upper = false, digit = false, symbol = false
