@@ -12,6 +12,12 @@ fi
 . scripts/lib.sh
 resolve_codesign_identity
 
+# The kit screens (ui/). Without them the app shows its old window, so they are built here when Node is installed.
+if command -v npm >/dev/null; then
+  (cd ui && npm ci --no-audit --no-fund && npm run build)
+else
+  echo "npm not found: building without the new screens" >&2
+fi
 swift build -c release
 APP="build/Pointroo.app"
 rm -rf "$APP"
@@ -29,7 +35,6 @@ cp -R Resources/skill "$APP/Contents/Resources/"
 cp -R Resources/Sounds "$APP/Contents/Resources/"
 mkdir -p "$APP/Contents/Resources/Welcome"
 cp Resources/Welcome/welcome.mp4 Resources/Welcome/welcome-poster.png "$APP/Contents/Resources/Welcome/"
-# The kit screens (built by npm run build in ui/); without them the app shows its old window.
 if [ -f ui/dist/index.html ]; then
   cp -R ui/dist "$APP/Contents/Resources/ui"
 fi
@@ -48,7 +53,7 @@ codesign --verify --strict --verbose=2 "$APP"
 [ -n "${POINTANDYAP_NO_INSTALL:-}" ] && { echo "built $APP"; exit 0; }
 
 refuse_while_recording || exit 1
-if pgrep -x Pointroo >/dev/null; then pkill -x Pointroo; sleep 1; fi
+quit_app || exit 1
 rm -rf /Applications/Pointroo.app
 cp -R "$APP" /Applications/Pointroo.app
 echo "installed /Applications/Pointroo.app"

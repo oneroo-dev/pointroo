@@ -22,7 +22,7 @@ update_and_relaunch() {
   fi
   codesign --force ${SIGN_OPTIONS[@]+"${SIGN_OPTIONS[@]}"} --sign "$CODESIGN_IDENTITY" \
     --entitlements Resources/PointAndYap.entitlements "$APP" || return 1
-  if pgrep -x Pointroo >/dev/null; then pkill -x Pointroo; sleep 1; fi
+  quit_app || return 1
   open "$APP"
   echo "updated and relaunched $APP"
 }

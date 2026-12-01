@@ -25,6 +25,9 @@ This builds the app and installs it to `/Applications/Pointroo.app` (bundle id `
 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for signing and the dev loop (`bash scripts/dev.sh --watch`).
 Building works with Xcode 15.3 or later, but a build made with Xcode older than 26 only has the older speech engine (also on macOS 26).
 
+To update later, run `bash scripts/update.sh`: it gets the newest code, builds, swaps the app and opens it. Run
+`bash scripts/dev-cert.sh` once before your first build, and macOS keeps the permissions across updates.
+
 Open it, allow the three permissions it asks for, and answer one question: it lists the coding agents it found and asks
 before connecting them. Connect, or Skip and do it later in Settings.
 
