@@ -5,7 +5,7 @@ import Speech
 
 /// On-device transcription of a finished recording with word time ranges.
 /// macOS 26 and later: SpeechAnalyzer (Apple's newer on-device model, downloaded once).
-/// macOS 14 and 15: SFSpeechRecognizer with on-device recognition only (no model download API; word timings are a bit less exact).
+/// macOS 14 and 15: SFSpeechRecognizer with on-device recognition only (no model download API; word timings are a bit less exact); joins every spoken part, since the engine starts fresh after each pause.
 /// Builds made with Xcode older than 26 only have the older engine, also on macOS 26.
 enum Transcriber {
     enum Failure: Error, CustomStringConvertible {
@@ -32,6 +32,106 @@ enum Transcriber {
         var text: String
         var start: TimeInterval
         var duration: TimeInterval
+    }
+
+    /// Gathers what the older engine says, part by part. Since macOS 14 it starts a new transcription after each pause,
+    /// so one result holds only the last spoken part. This keeps every part, in order, without doubles.
+    struct UtteranceCollector {
+        private struct Group {
+            var segments: [RecognizedSegment]
+            var originalFirstStart: TimeInterval
+        }
+
+        private var committed: [Group] = []
+        private var current: [RecognizedSegment] = []
+
+        /// How many spoken parts are kept so far (not counting the one still growing).
+        var partCount: Int { committed.count }
+
+        /// The part kept last (for the log line).
+        var lastKeptPart: [RecognizedSegment] { committed.last?.segments ?? [] }
+
+        /// Everything kept, in order, plus the part still growing (so an engine that errors at the end loses nothing).
+        var segments: [RecognizedSegment] {
+            var copy = self
+            _ = copy.commit(current)
+            return copy.committed.flatMap(\.segments)
+        }
+
+        /// A partial result (neither ended nor final) replaces the growing part.
+        /// Exception: if the growing part has at least 3 words and the new partial has fewer than half as many,
+        /// the engine started fresh without saying so (no metadata), so the growing part is kept first.
+        /// An ended or final result keeps its part. Returns true when a new part was kept.
+        @discardableResult
+        mutating func add(_ segments: [RecognizedSegment], utteranceEnded: Bool, isFinal: Bool) -> Bool {
+            guard !segments.isEmpty else { return false }
+            guard utteranceEnded || isFinal else {
+                var keptEarlier = false
+                if current.count >= 3, segments.count * 2 < current.count {
+                    keptEarlier = commit(current)
+                }
+                current = segments
+                return keptEarlier
+            }
+            current = []
+            return commit(segments)
+        }
+
+        private static func joinedText(_ segments: [RecognizedSegment]) -> String {
+            segments.map { $0.text.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .filter { !$0.isEmpty }
+                .joined(separator: " ")
+        }
+
+        private mutating func commit(_ group: [RecognizedSegment]) -> Bool {
+            guard let first = group.first else { return false }
+            let text = Self.joinedText(group)
+            if let last = committed.last,
+               Self.joinedText(last.segments) == text, last.originalFirstStart == first.start {
+                return false
+            }
+            let committedText = Self.joinedText(committed.flatMap(\.segments))
+            if !committedText.isEmpty, text == committedText || text.hasPrefix(committedText + " ") {
+                committed = [Group(segments: group, originalFirstStart: first.start)]
+                return true
+            }
+            var placed = group
+            if let lastSegment = committed.last?.segments.last {
+                let lastEnd = lastSegment.start + lastSegment.duration
+                if first.start < lastEnd - 0.05 {
+                    placed = group.map { RecognizedSegment(text: $0.text, start: $0.start + lastEnd, duration: $0.duration) }
+                }
+            }
+            committed.append(Group(segments: placed, originalFirstStart: first.start))
+            return true
+        }
+    }
+
+    /// Holds one collector for the recognizer's callback, which runs on another thread.
+    private final class LockedCollector: @unchecked Sendable {
+        private let lock = NSLock()
+        private var collector = UtteranceCollector()
+
+        /// Returns the new part's number, word count and start when this result kept a new part.
+        func add(_ segments: [RecognizedSegment], utteranceEnded: Bool, isFinal: Bool) -> (number: Int, words: Int, start: TimeInterval)? {
+            lock.lock()
+            defer { lock.unlock() }
+            guard collector.add(segments, utteranceEnded: utteranceEnded, isFinal: isFinal) else { return nil }
+            let kept = collector.lastKeptPart
+            return (collector.partCount, kept.count, kept.first?.start ?? 0)
+        }
+
+        var segments: [RecognizedSegment] {
+            lock.lock()
+            defer { lock.unlock() }
+            return collector.segments
+        }
+
+        var partCount: Int {
+            lock.lock()
+            defer { lock.unlock() }
+            return collector.partCount
+        }
     }
 
     /// Turns the older engine's segments into words: text trimmed, empty ones skipped, end = start + duration, order kept.
@@ -224,20 +324,36 @@ enum Transcriber {
 
         let request = SFSpeechURLRecognitionRequest(url: audio)
         request.requiresOnDeviceRecognition = true
-        request.shouldReportPartialResults = false
+        request.shouldReportPartialResults = true
         request.contextualStrings = hints
 
         var task: SFSpeechRecognitionTask?
+        let collector = LockedCollector()
         let words = try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<[Word], Error>) in
             let resumer = OnceResumer(continuation)
             task = recognizer.recognitionTask(with: request) { result, error in
-                if let error {
-                    resumer.finish(.failure(error))
-                } else if let result, result.isFinal {
+                if let result {
                     let segments = result.bestTranscription.segments.map {
                         RecognizedSegment(text: $0.substring, start: $0.timestamp, duration: $0.duration)
                     }
-                    resumer.finish(.success(words(fromSegments: segments)))
+                    let kept = collector.add(segments, utteranceEnded: result.speechRecognitionMetadata != nil, isFinal: result.isFinal)
+                    if let kept {
+                        NSLog("pointroo: speech part \(kept.number): \(kept.words) words from \(kept.start)s")
+                    }
+                    if result.isFinal {
+                        resumer.finish(.success(words(fromSegments: collector.segments)))
+                        return
+                    }
+                }
+                if let error {
+                    let parts = collector.partCount
+                    let collected = collector.segments
+                    if collected.isEmpty {
+                        resumer.finish(.failure(error))
+                    } else {
+                        NSLog("pointroo: speech ended with error after \(parts) parts: \(error)")
+                        resumer.finish(.success(words(fromSegments: collected)))
+                    }
                 }
             }
         }
