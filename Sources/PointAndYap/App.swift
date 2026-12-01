@@ -104,7 +104,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                                   moved: { [weak self] busy, port in self?.showHint(.portMoved(from: busy, to: port)) })
         Transcriber.prewarmGate.onChange = { [weak self] speech in
             guard speech == .failed else { return }
-            DispatchQueue.main.async { MainActor.assumeIsolated { self?.showHint(.speechFailure(olderEngine: Transcriber.usesOlderEngine)) } }
+            DispatchQueue.main.async { [weak self] in MainActor.assumeIsolated { self?.showHint(.speechFailure(olderEngine: Transcriber.usesOlderEngine)) } }
         }
         Task.detached(priority: .utility) { await Transcriber.prewarm() }
         state.ownUI = { [weak self] in self?.pillRect() }
