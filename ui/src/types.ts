@@ -44,6 +44,8 @@ export interface BridgeItem {
 export interface BridgeWake {
   result: string
   name?: string
+  /** The app the woken session runs in, for example "Claude Account 2". The page shows it only when wake.get says showApps. */
+  app?: string
 }
 
 /** The setup.action ids (WebBridge: SetupStatus.actions). */
@@ -86,9 +88,12 @@ export interface BridgeWakeOwner {
 export interface BridgeWakeSettings {
   enabled: boolean
   owners: BridgeWakeOwner[]
-  sessions: { id: string; name: string }[]
+  /** `app` is the app the session runs in, for example "Claude Account 2". */
+  sessions: { id: string; name: string; app?: string }[]
+  /** True when open desktop sessions run in two or more different apps. Only then the page shows app names (picker, Last line, item wake note). */
+  showApps?: boolean
   /** The newest wake that was sent. Left out when none was. */
-  last?: { project: string; name?: string; at: string }
+  last?: { project: string; name?: string; app?: string; at: string }
 }
 
 /** A short message for the page's toast. `action` is a setup.action id. */

@@ -181,10 +181,13 @@ import Foundation
 ///                   error bad_params (id missing or unknown), not_available
 ///   wake.get        no params
 ///                   result {enabled: bool, owners: [{project: name, owner: "auto" | session id}] (every known project),
-///                   sessions: [{id, name}] (open Claude sessions that can be woken), last?: {project, name?, at: ISO date} (the newest wake that was sent)}
+///                   sessions: [{id, name, app?}] (open Claude sessions that can be woken; app is the app it runs in, for example "Claude Account 2"),
+///                   showApps (true when open desktop sessions run in two or more different apps; the page shows app names only then, in the
+///                   session picker, the Last line and the wake note on items),
+///                   last?: {project, name?, app?, at: ISO date} (the newest wake that was sent)}
 ///   wake.again      params {id: item id}   runs the wake again for the item's recording (even if that project was already woken), like a new
 ///                   recording would; a failed wake also shows its card
-///                   result {result, name?} the new wake record (result as in item.wake below)
+///                   result {result, name?, app?} the new wake record (result as in item.wake below)
 ///                   error bad_params (no id), not_found (no such item, or the recording has no project route), not_available (wake switch is off)
 ///   wake.set        params {enabled?: bool, owners?: [{project: name, owner: "auto" | session id}]}
 ///                   enabled is the wakeSessions switch. owners change who owns each named project in owners.json ("auto" removes the entry);
@@ -193,7 +196,7 @@ import Foundation
 ///
 /// Item: {id, session, n, title, body, crops: [path], status, alsoSaid: [string], at?: ISO date, by?, note?, project?, routeHow?,
 ///        suggested?, suggestedName?, priority?, commit?, branch?, duplicateOf?, said?, firstElement?, duration?, wake?}
-///   wake          {result, name?}  what the app did to wake the project's Claude session for this recording (wake.json): result is
+///   wake          {result, name?, app?}  what the app did to wake the project's Claude session for this recording (wake.json): result is
 ///                 "sent", "listening", "no owner", "claude code too old for wake ..." or "failed: ..."; name is the session that was woken
 ///   suggested     the folder the router guesses for a recording it did not send (only while the item has no project)
 ///   suggestedName that project's name
@@ -1075,7 +1078,8 @@ final class WebBridge {
     private func wakeResult() -> [String: Any] {
         var seen: Set<String> = []
         var sessions: [[String: Any]] = []
-        for entry in SessionWake.entries(in: sessionsFolder) where entry.messagingSocketPath != nil {
+        let sessionEntries = SessionWake.entries(in: sessionsFolder)
+        for entry in sessionEntries where entry.messagingSocketPath != nil {
             let id = entry.hostSessionId ?? entry.sessionId
             guard seen.insert(id).inserted else { continue }
             let folderName = entry.cwd.map { URL(fileURLWithPath: $0).lastPathComponent } ?? ""
@@ -1093,6 +1097,7 @@ final class WebBridge {
             "enabled": defaults.object(forKey: "wakeSessions") as? Bool ?? true,
             "owners": names.map { ["project": $0, "owner": owners[$0.lowercased()] ?? "auto"] as [String: Any] },
             "sessions": sessions,
+            "showApps": SessionWake.showApps(entries: sessionEntries),
         ]
         let sent = loadItems().compactMap(\.wake).filter { $0.result == "sent" }
         if let newest = sent.max(by: { $0.at < $1.at }) {
@@ -1119,6 +1124,7 @@ final class WebBridge {
         }
         var out: [String: Any] = ["result": record.result]
         if let name = record.name { out["name"] = name }
+        if let app = record.app { out["app"] = app }
         return out
     }
 
@@ -1219,6 +1225,7 @@ final class WebBridge {
         if let wake = item.wake {
             var entry: [String: Any] = ["result": wake.result]
             if let name = wake.name { entry["name"] = name }
+            if let app = wake.app { entry["app"] = app }
             out["wake"] = entry
         }
         return out

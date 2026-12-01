@@ -129,4 +129,31 @@ final class SessionWakeRecentTests: XCTestCase {
         XCTAssertEqual(askedPids, [7])
         XCTAssertEqual(SessionWake.readWake(folder)?.app, "Claude Account 2")
     }
+
+    private func apps(_ entries: [ClaudeSessionEntry], names: [Int: String], socketCheck: @escaping (String) -> Bool = { _ in true }) -> Bool {
+        SessionWake.showApps(entries: entries, socketCheck: socketCheck, appLookup: { names[$0] })
+    }
+
+    func testShowAppsIsTrueForDesktopSessionsInTwoDifferentApps() {
+        let entries = [entry(pid: 1, host: "local_a"), entry(pid: 2, host: "local_b")]
+        XCTAssertTrue(apps(entries, names: [1: "Claude", 2: "Claude Account 2"]))
+    }
+
+    func testShowAppsIsFalseForOneAppOrUnknownApps() {
+        let entries = [entry(pid: 1, host: "local_a"), entry(pid: 2, host: "local_b")]
+        XCTAssertFalse(apps(entries, names: [1: "Claude", 2: "Claude"]))
+        XCTAssertFalse(apps(entries, names: [1: "Claude"]))
+        XCTAssertFalse(apps([], names: [:]))
+    }
+
+    func testShowAppsIgnoresTerminalSessionsAndUnusableSockets() {
+        let terminal = entry(pid: 2)
+        let desktop = entry(pid: 1, host: "local_a")
+        XCTAssertFalse(apps([desktop, terminal], names: [1: "Claude", 2: "Claude Account 2"]))
+        let second = entry(pid: 2, host: "local_b")
+        XCTAssertFalse(apps([desktop, second], names: [1: "Claude", 2: "Claude Account 2"], socketCheck: { _ in false }))
+        var noSocket = entry(pid: 2, host: "local_b")
+        noSocket.messagingSocketPath = nil
+        XCTAssertFalse(apps([desktop, noSocket], names: [1: "Claude", 2: "Claude Account 2"]))
+    }
 }

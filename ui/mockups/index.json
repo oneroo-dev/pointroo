@@ -5,6 +5,8 @@
   "order": [
     "RealReview",
     "FreshSetupReview",
+    "WakeAppItems",
+    "WakeAppSettings",
     "MainQueue",
     "MainAsks",
     "MainDone",
@@ -80,6 +82,8 @@
   "titles": {
     "RealReview": "Redesign, every real screen on one page",
     "FreshSetupReview": "Setup and waking Claude, on one page",
+    "WakeAppItems": "Wake line with the app name, two Claude apps",
+    "WakeAppSettings": "Settings, Wake: session list and Last line with the app name",
     "MainQueue": "Main 960: queue",
     "MainAsks": "Main 960: asks you",
     "MainDone": "Main 960: done tab",

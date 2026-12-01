@@ -229,6 +229,19 @@ extension SessionWake {
             + "release_items anything that is not yours."
     }
 
+    // True when the open desktop sessions (with a usable socket) run in two or more different apps,
+    // for example "Claude" and "Claude Account 2". Only then do the screens show the app name.
+    static func showApps(entries: [ClaudeSessionEntry],
+                         socketCheck: (String) -> Bool = { SessionWake.safeSocket($0) },
+                         appLookup: (Int) -> String? = { SessionApp.cachedAppName(forPid: $0) }) -> Bool {
+        var names: Set<String> = []
+        for entry in entries where entry.hostSessionId != nil {
+            guard let socketPath = entry.messagingSocketPath, socketCheck(socketPath) else { continue }
+            if let name = appLookup(entry.pid) { names.insert(name) }
+        }
+        return names.count >= 2
+    }
+
     // True when the first entry wins over the second: desktop, then the most recently used (higher lastActive),
     // then idle, then the higher pid.
     private static func ranksHigher(_ first: ClaudeSessionEntry, _ second: ClaudeSessionEntry) -> Bool {

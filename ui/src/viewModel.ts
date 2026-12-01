@@ -71,9 +71,12 @@ function suggestedProjectId(item: BridgeItem, projects: Project[]): string | und
 }
 
 /** What the wake did, as the note next to "Sent to X". Nothing is shown for a result the page does not know. */
-export function toWakeNote(wake: BridgeWake | undefined): WakeNote | undefined {
+export function toWakeNote(wake: BridgeWake | undefined, showApps = false): WakeNote | undefined {
   if (wake === undefined) return undefined
-  if (wake.result === 'sent') return wake.name === undefined ? { kind: 'woke' } : { kind: 'woke', name: wake.name }
+  if (wake.result === 'sent') {
+    if (wake.name === undefined) return { kind: 'woke' }
+    return showApps && wake.app !== undefined ? { kind: 'woke', name: wake.name, app: wake.app } : { kind: 'woke', name: wake.name }
+  }
   if (wake.result === 'listening') return { kind: 'busy' }
   if (wake.result.startsWith('claude code too old')) return { kind: 'too-old' }
   if (wake.result === 'no owner' || wake.result.startsWith('failed')) return { kind: 'no-session' }
@@ -150,18 +153,35 @@ export function toSetupRows(rows: BridgeSetupRow[]): SetupRow[] {
   return result
 }
 
-/** The Wake group: every project with its owner, the open sessions to pick from, and the last wake as one quiet line. */
+const sessionNameLimit = 18
+
+/**
+ * A plain-text label for a session and its app: "Pointroo · Claude Account 2". Only the session name is shortened (18 characters at
+ * most, the three dots included), so the app is always whole. Without an app the name is returned as it is.
+ */
+export function sessionLabel(name: string, app?: string): string {
+  if (app === undefined) return name
+  const shortName = name.length <= sessionNameLimit ? name : `${name.slice(0, sessionNameLimit - 1).trimEnd()}…`
+  return `${shortName} · ${app}`
+}
+
+/** The Wake group: every project with its owner, the open sessions to pick from, and the last wake as one quiet line. App names show only when `showApps` is true. */
 export function toWakeSettings(wake: BridgeWakeSettings, now: Date): WakeSettingsView {
+  const showApps = wake.showApps === true
   const view: WakeSettingsView = {
     enabled: wake.enabled,
     owners: wake.owners.map((entry) => ({ projectId: entry.project, name: entry.project, owner: entry.owner })),
-    sessions: wake.sessions.map((session) => ({ value: session.id, label: session.name })),
+    sessions: wake.sessions.map((session) => ({ value: session.id, label: showApps ? sessionLabel(session.name, session.app) : session.name })),
   }
-  if (wake.last !== undefined) view.lastWake = `Last: woke ${wake.last.name ?? 'a session'} for ${wake.last.project}, ${ageText(wake.last.at, now)}`
+  if (wake.last !== undefined) {
+    const who = wake.last.name === undefined ? 'a session' : showApps ? sessionLabel(wake.last.name, wake.last.app) : wake.last.name
+    view.lastWake = `Last: woke ${who} for ${wake.last.project}, ${ageText(wake.last.at, now)}`
+  }
   return view
 }
 
-export function toViewItem(item: BridgeItem, question: BridgeQuestion | undefined, now: Date, projects: Project[] = []): Item {
+/** `showApps` is wake.get's flag: with it the wake note also carries the app the session runs in. */
+export function toViewItem(item: BridgeItem, question: BridgeQuestion | undefined, now: Date, projects: Project[] = [], showApps = false): Item {
   let state: ItemState
   if (item.status === 'done') state = item.by === undefined ? 'done-by-you' : 'done'
   else if (item.status === 'in_progress') state = question === undefined ? 'working' : 'asks'
@@ -192,7 +212,7 @@ export function toViewItem(item: BridgeItem, question: BridgeQuestion | undefine
   const suggested = state === 'not-sent' ? suggestedProjectId(item, projects) : undefined
   if (suggested !== undefined) result.suggested = suggested
   if (question !== undefined) result.question = { id: question.id, text: question.text, choices: question.choices }
-  const wake = toWakeNote(item.wake)
+  const wake = toWakeNote(item.wake, showApps)
   if (wake !== undefined) result.wake = wake
   return result
 }

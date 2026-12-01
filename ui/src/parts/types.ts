@@ -37,10 +37,11 @@ export interface Item {
   wake?: WakeNote | undefined
 }
 
-/** What the wake did for one recording. `name` is the session that was woken (only for `woke`). */
+/** What the wake did for one recording. `name` is the session that was woken (only for `woke`). `app` is the app it runs in, only set when two or more Claude apps are open. */
 export interface WakeNote {
   kind: 'woke' | 'no-session' | 'busy' | 'too-old'
   name?: string | undefined
+  app?: string | undefined
 }
 
 /** One line of the Setup checklist: a green tick when `done`, else one button (or a progress word while `busy`). */
