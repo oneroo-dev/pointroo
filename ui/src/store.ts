@@ -126,7 +126,9 @@ export function createStore(bridge: Bridge, options: StoreOptions = {}) {
     const known = new Set(bridgeItems.value.map((item) => item.id))
     return [...bridgeItems.value.map((item) => recentById.get(item.id) ?? item), ...recent.filter((item) => !known.has(item.id))]
   })
-  const allItems = computed<Item[]>(() => combinedItems.value.map((item) => toViewItem(item, matched.value.get(item.id), now.value, projects.value)))
+  /** wake.get says so when open sessions run in two or more Claude apps; only then the wake note names the app. */
+  const showApps = computed(() => wakeBridge.value?.showApps === true)
+  const allItems = computed<Item[]>(() => combinedItems.value.map((item) => toViewItem(item, matched.value.get(item.id), now.value, projects.value, showApps.value)))
   const nowItems = computed(() => allItems.value.filter((item) => item.state !== 'done' && item.state !== 'done-by-you'))
   const doneItems = computed<Item[]>(() => {
     const finished = allItems.value.filter((item) => item.state === 'done' || item.state === 'done-by-you')
@@ -144,7 +146,7 @@ export function createStore(bridge: Bridge, options: StoreOptions = {}) {
   /** What the screen draws for each search result: the item the way a queue row has it, and where the words were found. */
   const searchHits = computed<SearchHit[]>(() =>
     searchState.results.map((result) => ({
-      item: toViewItem(result, matched.value.get(result.id), now.value, projects.value),
+      item: toViewItem(result, matched.value.get(result.id), now.value, projects.value, showApps.value),
       match: result.match,
     })),
   )
@@ -347,7 +349,7 @@ export function createStore(bridge: Bridge, options: StoreOptions = {}) {
   async function runRefresh(): Promise<void> {
     try {
       const historyReload = historyOpen.value && filter.value !== 'all' ? loadHistory(filter.value) : Promise.resolve()
-      await Promise.all([loadItems(), loadRecentDone(), loadProjects(), loadQuestions(), loadStatus(), historyReload])
+      await Promise.all([loadItems(), loadRecentDone(), loadProjects(), loadQuestions(), loadStatus(), loadWake(), historyReload])
     } catch (error) {
       fail(error)
     } finally {

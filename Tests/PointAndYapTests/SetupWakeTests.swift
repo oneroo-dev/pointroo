@@ -206,6 +206,25 @@ final class SetupWakeTests: XCTestCase {
         XCTAssertNil(WebBridge.dictionary(plain)["wake"])
     }
 
+    func testAnItemWakeCarriesTheApp() throws {
+        var woken = Item(id: "s#1", session: "s", n: 1, title: "t", body: "b", crops: [], status: "open", at: nil)
+        woken.wake = WakeRecord(project: "Pointroo", target: "s1", name: "Pointroo lead", pid: 1, at: Date(), result: "sent", app: "Claude Account 2")
+        let wake = try XCTUnwrap(WebBridge.dictionary(woken)["wake"] as? [String: Any])
+        XCTAssertEqual(wake["app"] as? String, "Claude Account 2")
+        woken.wake = WakeRecord(project: "Pointroo", target: "s1", name: "Pointroo lead", pid: 1, at: Date(), result: "sent")
+        let without = try XCTUnwrap(WebBridge.dictionary(woken)["wake"] as? [String: Any])
+        XCTAssertNil(without["app"])
+    }
+
+    func testTheLastWakeCarriesTheAppAndWakeGetHasShowApps() throws {
+        var woken = Item(id: "s#1", session: "s", n: 1, title: "t", body: "b", crops: [], status: "open", at: nil)
+        woken.wake = WakeRecord(project: "Pointroo", target: "s1", name: "Pointroo lead", pid: 1, at: Date(), result: "sent", app: "Claude Account 2")
+        let out = try result(makeBridge(items: [woken]), "wake.get")
+        let last = try XCTUnwrap(out["last"] as? [String: Any])
+        XCTAssertEqual(last["app"] as? String, "Claude Account 2")
+        XCTAssertEqual(out["showApps"] as? Bool, false)
+    }
+
     func testTheLastSentWakeShowsInWakeGet() throws {
         var woken = Item(id: "s#1", session: "s", n: 1, title: "t", body: "b", crops: [], status: "open", at: nil)
         woken.wake = WakeRecord(project: "Pointroo", target: "s1", name: "Pointroo lead", pid: 1, at: Date(), result: "sent")

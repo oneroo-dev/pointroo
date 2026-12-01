@@ -258,6 +258,11 @@ function onRowKey(event: KeyboardEvent, itemId: string): void {
   white-space: nowrap;
 }
 
+/* The project chip keeps its full width; only the wake line's session name gives way. */
+.where > .project-menu {
+  flex: none;
+}
+
 .age {
   flex: none;
 }
