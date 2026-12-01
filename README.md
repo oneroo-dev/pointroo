@@ -23,6 +23,7 @@ bash scripts/build.sh
 
 This builds the app and installs it to `/Applications/Pointroo.app` (bundle id `dev.oneroodev.pointroo`). See
 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for signing and the dev loop (`bash scripts/dev.sh --watch`).
+Building works with Xcode 15.3 or later, but a build made with Xcode older than 26 only has the older speech engine (also on macOS 26).
 
 Open it, allow the three permissions it asks for, and answer one question: it lists the coding agents it found and asks
 before connecting them. Connect, or Skip and do it later in Settings.

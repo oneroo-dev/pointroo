@@ -1,4 +1,4 @@
-// swift-tools-version: 6.0
+// swift-tools-version: 5.10
 import PackageDescription
 
 let package = Package(
@@ -13,7 +13,6 @@ let package = Package(
             name: "PointAndYap",
             dependencies: [.product(name: "Sparkle", package: "Sparkle")],
             path: "Sources/PointAndYap",
-            swiftSettings: [.swiftLanguageMode(.v5)],
             // Sparkle.framework is embedded in Contents/Frameworks by scripts/build.sh.
             linkerSettings: [.unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"])]
         ),
@@ -21,8 +20,8 @@ let package = Package(
             name: "PointAndYapTests",
             dependencies: ["PointAndYap"],
             path: "Tests/PointAndYapTests",
-            resources: [.copy("Fixtures")],
-            swiftSettings: [.swiftLanguageMode(.v5)]
+            resources: [.copy("Fixtures")]
         ),
-    ]
+    ],
+    swiftLanguageVersions: [.v5]
 )
