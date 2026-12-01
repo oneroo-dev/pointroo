@@ -6,6 +6,7 @@ import Speech
 /// On-device transcription of a finished recording with word time ranges.
 /// macOS 26 and later: SpeechAnalyzer (Apple's newer on-device model, downloaded once).
 /// macOS 14 and 15: SFSpeechRecognizer with on-device recognition only (no model download API; word timings are a bit less exact).
+/// Builds made with Xcode older than 26 only have the older engine, also on macOS 26.
 enum Transcriber {
     enum Failure: Error, CustomStringConvertible {
         case noLocale(String)
@@ -20,7 +21,9 @@ enum Transcriber {
 
     /// True on macOS 14 and 15 (SFSpeechRecognizer: needs Speech Recognition permission, no model download). False on macOS 26 and later.
     static var usesOlderEngine: Bool {
+        #if compiler(>=6.2)
         if #available(macOS 26, *) { return false }
+        #endif
         return true
     }
 
@@ -96,19 +99,22 @@ enum Transcriber {
                         log: (String) -> Void = { NSLog("pointroo: \($0)") }) async {
         guard gate.claim(wanted.identifier) else { return }
         gate.set(.checking)
+        #if compiler(>=6.2)
         if #available(macOS 26, *) {
             await prewarmWithAnalyzer(locale: wanted, gate: gate, log: log)
-        } else {
-            guard let recognizer = SFSpeechRecognizer(locale: wanted), recognizer.supportsOnDeviceRecognition else {
-                log("speech: no on-device recognition for \(wanted.identifier)")
-                gate.set(.failed)
-                return
-            }
-            log("speech: on-device recognition is available for \(wanted.identifier)")
-            gate.set(.ready)
+            return
         }
+        #endif
+        guard let recognizer = SFSpeechRecognizer(locale: wanted), recognizer.supportsOnDeviceRecognition else {
+            log("speech: no on-device recognition for \(wanted.identifier)")
+            gate.set(.failed)
+            return
+        }
+        log("speech: on-device recognition is available for \(wanted.identifier)")
+        gate.set(.ready)
     }
 
+    #if compiler(>=6.2)
     @available(macOS 26, *)
     private static func prewarmWithAnalyzer(locale wanted: Locale, gate: PrewarmGate, log: (String) -> Void) async {
         guard let locale = await SpeechTranscriber.supportedLocale(equivalentTo: wanted) else {
@@ -133,6 +139,7 @@ enum Transcriber {
             gate.set(.failed)
         }
     }
+    #endif
 
     /// The Retry button: lets the language be claimed again and starts the download again.
     static func retryPrewarm(locale wanted: Locale = wantedLocale, gate: PrewarmGate = prewarmGate) {
@@ -141,12 +148,15 @@ enum Transcriber {
     }
 
     static func words(from audio: URL, locale wanted: Locale = wantedLocale, hints: [String] = projectHints()) async throws -> [Word] {
+        #if compiler(>=6.2)
         if #available(macOS 26, *) {
             return try await wordsWithAnalyzer(from: audio, locale: wanted, hints: hints)
         }
+        #endif
         return try await wordsWithRecognizer(from: audio, locale: wanted, hints: hints)
     }
 
+    #if compiler(>=6.2)
     @available(macOS 26, *)
     private static func wordsWithAnalyzer(from audio: URL, locale wanted: Locale, hints: [String]) async throws -> [Word] {
         guard let locale = await SpeechTranscriber.supportedLocale(equivalentTo: wanted) else {
@@ -183,6 +193,7 @@ enum Transcriber {
         }
         return try await collect.value
     }
+    #endif
 
     /// Resumes a continuation once, whatever the callback does afterwards.
     private final class OnceResumer: @unchecked Sendable {
