@@ -341,7 +341,7 @@ enum Transcriber {
                         NSLog("pointroo: speech part \(kept.number): \(kept.words) words from \(kept.start)s")
                     }
                     if result.isFinal {
-                        resumer.finish(.success(words(fromSegments: collector.segments)))
+                        resumer.finish(.success(Self.words(fromSegments: collector.segments)))
                         return
                     }
                 }
@@ -352,7 +352,7 @@ enum Transcriber {
                         resumer.finish(.failure(error))
                     } else {
                         NSLog("pointroo: speech ended with error after \(parts) parts: \(error)")
-                        resumer.finish(.success(words(fromSegments: collected)))
+                        resumer.finish(.success(Self.words(fromSegments: collected)))
                     }
                 }
             }

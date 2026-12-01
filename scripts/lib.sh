@@ -1,5 +1,19 @@
 # Shared by build.sh and dev.sh (source it, do not run it).
 
+# Quits the menu bar app only. The agents' "Pointroo --mcp" processes keep running and reconnect to the new app by
+# themselves. Returns 1 (and says so) when the app is still there after 10 seconds.
+quit_app() {
+  local binary="/Applications/Pointroo.app/Contents/MacOS/Pointroo" tries=0
+  # Without this the app's own reopen helper (used after a permission grant) could bring the old copy back.
+  rm -f "$HOME/Library/Application Support/Pointroo/reopen"
+  pkill -x -f "$binary" || return 0
+  while pgrep -x -f "$binary" >/dev/null; do
+    tries=$((tries + 1))
+    if [ "$tries" -gt 50 ]; then echo "Pointroo did not quit; quit it and run again." >&2; return 1; fi
+    sleep 0.2
+  done
+}
+
 # Sets CODESIGN_IDENTITY when it is empty: "Pointroo Dev" (made once by scripts/dev-cert.sh) if the keychain has it,
 # else "-" (ad hoc). Says which one it used.
 resolve_codesign_identity() {
