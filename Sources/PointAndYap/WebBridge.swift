@@ -1080,7 +1080,9 @@ final class WebBridge {
             guard seen.insert(id).inserted else { continue }
             let folderName = entry.cwd.map { URL(fileURLWithPath: $0).lastPathComponent } ?? ""
             let name = entry.name ?? (folderName.isEmpty ? "Claude session" : folderName)
-            sessions.append(["id": id, "name": name])
+            var row: [String: Any] = ["id": id, "name": name]
+            if let app = SessionApp.cachedAppName(forPid: entry.pid) { row["app"] = app }
+            sessions.append(row)
         }
         let owners = SessionWake.loadOwners(from: ownersFile)
         var names: [String] = []
@@ -1096,6 +1098,7 @@ final class WebBridge {
         if let newest = sent.max(by: { $0.at < $1.at }) {
             var last: [String: Any] = ["project": newest.project, "at": ISO8601DateFormatter().string(from: newest.at)]
             if let name = newest.name { last["name"] = name }
+            if let app = newest.app { last["app"] = app }
             out["last"] = last
         }
         return out

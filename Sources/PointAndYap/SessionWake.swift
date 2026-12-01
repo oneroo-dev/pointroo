@@ -10,6 +10,14 @@ struct ClaudeSessionEntry: Decodable, Equatable {
     var messagingSocketPath: String?
     var status: String?
     var cwd: String? = nil
+    // Milliseconds since 1970. Missing in old Claude Code versions.
+    var updatedAt: Double? = nil
+    var statusUpdatedAt: Double? = nil
+    // For example "claude-desktop" or "cli".
+    var entrypoint: String? = nil
+
+    // When the session was last used: the later of its two update times, 0 when both are missing.
+    var lastActive: Double { max(updatedAt ?? 0, statusUpdatedAt ?? 0) }
 }
 
 enum SessionWake {
@@ -195,6 +203,8 @@ struct WakeRecord: Codable, Equatable {
     var pid: Int?
     var at: Date
     var result: String
+    // The app the woken session runs in, for example "Claude Account 2". Missing in old wake.json files.
+    var app: String? = nil
 }
 
 extension SessionWake {
@@ -219,11 +229,13 @@ extension SessionWake {
             + "release_items anything that is not yours."
     }
 
-    // True when the first entry wins over the second: desktop, then idle, then the higher pid.
+    // True when the first entry wins over the second: desktop, then the most recently used (higher lastActive),
+    // then idle, then the higher pid.
     private static func ranksHigher(_ first: ClaudeSessionEntry, _ second: ClaudeSessionEntry) -> Bool {
         let firstDesktop = first.hostSessionId != nil
         let secondDesktop = second.hostSessionId != nil
         if firstDesktop != secondDesktop { return firstDesktop }
+        if first.lastActive != second.lastActive { return first.lastActive > second.lastActive }
         let firstIdle = first.status == "idle"
         let secondIdle = second.status == "idle"
         if firstIdle != secondIdle { return firstIdle }
@@ -274,6 +286,7 @@ extension SessionWake {
                              listening: [LiveSession]? = nil,
                              socketCheck: (String) -> Bool = { SessionWake.safeSocket($0) },
                              sender: (Data, String) throws -> Void = { try SessionWake.send($0, to: $1) },
+                             appLookup: (Int) -> String? = { SessionApp.cachedAppName(forPid: $0) },
                              now: Date = Date(),
                              log: (String) -> Void = { NSLog("pointroo: \($0)") }) -> String? {
         guard enabled else { return nil }
@@ -282,7 +295,8 @@ extension SessionWake {
 
         func record(_ target: String?, _ entry: ClaudeSessionEntry?, _ result: String) -> String {
             writeLogged(WakeRecord(project: info.project, target: target, name: entry?.name,
-                                   pid: entry?.pid, at: now, result: result), to: wakeURL(directory))
+                                   pid: entry?.pid, at: now, result: result,
+                                   app: entry.flatMap { appLookup($0.pid) }), to: wakeURL(directory))
             log("wake \(folderName) for \(info.project): \(result)")
             return result
         }
