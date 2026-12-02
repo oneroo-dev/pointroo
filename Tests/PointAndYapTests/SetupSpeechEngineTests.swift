@@ -111,7 +111,7 @@ final class SetupSpeechEngineTests: XCTestCase {
 
     func testHintWordsFollowTheEngine() {
         XCTAssertEqual(Hint.speechFailure(olderEngine: false).message, "Speech download failed.")
-        XCTAssertEqual(Hint.speechFailure(olderEngine: true).message, "Speech is not set up for your language.")
+        XCTAssertEqual(Hint.speechFailure(olderEngine: true).message, "No speech for this language yet.")
         for older in [false, true] {
             let hint = Hint.speechFailure(olderEngine: older)
             XCTAssertEqual(hint.actionLabel, "Retry")

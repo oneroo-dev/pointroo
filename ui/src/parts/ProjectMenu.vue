@@ -1,9 +1,9 @@
 <script setup lang="ts">
-// The project name in a small kit chip with a chevron. A click opens a menu of the projects (listening ones first, the current one
-// checked); a pick raises `pick` with the project id. The screen that holds it decides what a pick does (send or move).
+// The project name in a small kit chip with a chevron. A click opens a menu of the projects (listening ones first under their own label, the current one
+// chosen in a radio group, each row with its folder under the name); a pick raises `pick` with the project id. The screen that holds it decides what a pick does (send or move).
 import { computed, ref } from 'vue'
 import { RooChip, RooIcon } from '@roo/kit'
-import { RooMenu, RooMenuItem } from '@roo/kit/overlays'
+import { RooMenu, RooMenuItem, RooMenuLabel, RooMenuRadioGroup } from '@roo/kit/overlays'
 import { orderProjects } from './projects'
 import type { Project } from './types'
 
@@ -13,6 +13,13 @@ const emit = defineEmits<{ pick: [projectId: string] }>()
 
 const open = ref(false)
 const choices = computed(() => orderProjects(props.projects))
+const listeningChoices = computed(() => choices.value.filter((project) => project.listening))
+const otherChoices = computed(() => choices.value.filter((project) => !project.listening))
+
+// The kit's `value` on a menu row is the radio value, so the trailing word goes in `hint`.
+function hintFor(project: Project): string {
+  return project.listening ? 'listening' : project.sessionOpen === true ? 'open' : ''
+}
 
 function onSelect(projectId: string): void {
   if (projectId !== props.currentId) emit('pick', projectId)
@@ -29,7 +36,14 @@ function onSelect(projectId: string): void {
         </span>
       </RooChip>
     </template>
-    <RooMenuItem v-for="project in choices" :key="project.id" :checked="project.id === currentId" :hint="project.listening ? 'listening' : project.sessionOpen === true ? 'open' : ''" @select="onSelect(project.id)">{{ project.name }}</RooMenuItem>
+    <RooMenuLabel v-if="listeningChoices.length > 0 && otherChoices.length > 0" muted>Listening</RooMenuLabel>
+    <RooMenuRadioGroup :model-value="currentId ?? ''">
+      <RooMenuItem v-for="project in listeningChoices" :key="project.id" :value="project.id" :description="project.folder" :hint="hintFor(project)" @select="onSelect(project.id)">{{ project.name }}</RooMenuItem>
+    </RooMenuRadioGroup>
+    <RooMenuLabel v-if="listeningChoices.length > 0 && otherChoices.length > 0" muted>Other projects</RooMenuLabel>
+    <RooMenuRadioGroup :model-value="currentId ?? ''">
+      <RooMenuItem v-for="project in otherChoices" :key="project.id" :value="project.id" :description="project.folder" :hint="hintFor(project)" @select="onSelect(project.id)">{{ project.name }}</RooMenuItem>
+    </RooMenuRadioGroup>
   </RooMenu>
 </template>
 

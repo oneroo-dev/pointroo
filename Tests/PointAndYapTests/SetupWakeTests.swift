@@ -287,7 +287,7 @@ final class SetupWakeTests: XCTestCase {
         XCTAssertEqual(Hint.speechFailed.action, "retrySpeech")
         XCTAssertTrue(SetupStatus.actions.contains("retrySpeech"))
         let moved = Hint.portMoved(from: 6742, to: 6743)
-        XCTAssertEqual(moved.message, "Port 6742 was busy, Pointroo moved to 6743.")
+        XCTAssertEqual(moved.message, "Port 6742 was busy, now using 6743.")
         XCTAssertEqual(moved.tone, "muted")
         XCTAssertEqual(WebHost.hintEvent(moved).name, "hint.show")
     }

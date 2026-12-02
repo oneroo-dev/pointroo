@@ -57,9 +57,10 @@ const fullText = computed(() => (appShown.value === undefined ? text.value : `${
   white-space: pre;
 }
 
-/* In a flex row the old inline space is gone, so the flush button's pulled-in edge would reach into the text. */
+/* In a flex row the old inline space is gone, and the kit's flush button only pulls its edge in (a negative margin, no gap),
+   so it would reach into the text. The kit has no gap for it yet, so this stays, with a kit spacing token. */
 .wake :deep(.roo-button[data-flush]) {
   flex: none;
-  margin-inline-start: 4px;
+  margin-inline-start: var(--roo-p-space-1);
 }
 </style>

@@ -4,7 +4,7 @@
 // A recording the app just sent is tinted and carries its own Undo, so no toast covers the list.
 import { computed } from 'vue'
 import { RooButton } from '@roo/kit/controls'
-import { RooChip, RooIcon, RooProgressLine, RooStateMark } from '@roo/kit'
+import { RooChip, RooIcon, RooListRow, RooProgressLine, RooStateMark } from '@roo/kit'
 import type { Item, Project } from './types'
 import { projectIdFor, projectNameFor } from './projects'
 import { isFinished, markFor, plainWords } from './words'
@@ -103,26 +103,27 @@ function onRowKey(event: KeyboardEvent, itemId: string): void {
       <RooButton variant="ghost" size="sm" @click="sendAll">Send all {{ notSentRows.length }} to {{ sendAllTarget.name }}</RooButton>
     </div>
     <div class="queue" role="listbox" aria-label="Recordings">
-      <div
+      <RooListRow
         v-for="item in items"
         :key="item.id"
         class="row"
         role="option"
         tabindex="0"
-        :aria-selected="item.id === selectedId"
-        :data-selected="item.id === selectedId ? 'true' : undefined"
+        :selected="item.id === selectedId"
         :data-fresh="isFresh(item) ? 'true' : undefined"
         @click="emit('select', item.id)"
         @keydown.enter="onRowKey($event, item.id)"
         @keydown.space="onRowKey($event, item.id)"
       >
-        <span class="shot">
-          <img v-if="thumbFor(item)" class="shot-image" :src="thumbFor(item)" alt="" />
-          <span v-else class="shot-empty"><RooIcon name="image" :size="16" /></span>
-          <span v-if="item.crops.length > 1" class="shot-count"><RooChip size="small" shape="pill" :label="String(item.crops.length)" /></span>
-        </span>
-        <span class="text">
-          <span class="said">{{ wordsFor(item) }}</span>
+        <template #tile>
+          <span class="shot">
+            <img v-if="thumbFor(item)" class="shot-image" :src="thumbFor(item)" alt="" />
+            <span v-else class="shot-empty"><RooIcon name="image" :size="16" /></span>
+            <span v-if="item.crops.length > 1" class="shot-count"><RooChip size="small" shape="pill" :label="String(item.crops.length)" /></span>
+          </span>
+        </template>
+        <template #title><span class="said">{{ wordsFor(item) }}</span></template>
+        <template #subtitle>
           <RooProgressLine v-if="item.state === 'processing'" busy :delay="0" />
           <span v-else class="meta">
             <RooStateMark :state="markOf(item).state" :label="markOf(item).label" />
@@ -133,9 +134,11 @@ function onRowKey(event: KeyboardEvent, itemId: string): void {
               <WakeNote v-if="item.wake" :note="item.wake" />
             </span>
           </span>
-        </span>
-        <RooButton v-if="item.id === undoId" variant="ghost" size="sm" @click.stop="emit('undoSent')">Undo</RooButton>
-      </div>
+        </template>
+        <template v-if="item.id === undoId" #trailing>
+          <RooButton variant="ghost" size="sm" @click.stop="emit('undoSent')">Undo</RooButton>
+        </template>
+      </RooListRow>
     </div>
   </section>
 </template>
@@ -159,30 +162,21 @@ function onRowKey(event: KeyboardEvent, itemId: string): void {
 }
 
 .row {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: var(--roo-space-group);
-  padding: var(--roo-space-item);
-  border-radius: var(--roo-p-radius-card);
   cursor: default;
 }
 
-.row:hover {
-  background: var(--roo-raised-hover);
+/* The kit tile is an icon square; the crop is wider, so the tile takes the crop's own size. */
+.row :deep(.roo-list-row-tile) {
+  width: auto;
+  height: auto;
 }
 
-.row[data-selected] {
-  background: var(--roo-select);
+.row :deep(.roo-list-row-title-text) {
+  white-space: normal;
 }
 
 .row[data-fresh] {
   background: var(--roo-accent-bg);
-}
-
-.row:focus-visible {
-  outline: 2px solid var(--roo-focus);
-  outline-offset: -2px;
 }
 
 .shot {
@@ -221,14 +215,6 @@ function onRowKey(event: KeyboardEvent, itemId: string): void {
   display: flex;
   border-radius: var(--roo-p-radius-pill);
   background: var(--roo-surface);
-}
-
-.text {
-  display: flex;
-  min-width: 0;
-  flex: 1 1 auto;
-  flex-direction: column;
-  gap: var(--roo-space-item);
 }
 
 .said {

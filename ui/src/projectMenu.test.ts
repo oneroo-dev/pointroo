@@ -22,6 +22,27 @@ describe('project menu', () => {
     expect(labelRule).toMatch(/min-width:\s*0/)
   })
 
+  it('it_chooses_the_project_in_a_radio_group_with_the_folder_as_description', () => {
+    const template = /<template>([\s\S]*?)<\/template>\s*<style/.exec(projectMenuSource)?.[1] ?? ''
+    const items = template.match(/<RooMenuItem\b[^>]*>/g) ?? []
+
+    expect(template).toContain('<RooMenuRadioGroup')
+    expect(template).not.toContain(':checked=')
+    expect(items.length).toBeGreaterThan(0)
+    for (const item of items) {
+      expect(item).toContain(':value="project.id"')
+      expect(item).toContain(':description="project.folder"')
+    }
+  })
+
+  it('it_splits_listening_projects_from_the_others_with_menu_labels', () => {
+    const template = /<template>([\s\S]*?)<\/template>\s*<style/.exec(projectMenuSource)?.[1] ?? ''
+
+    expect(template).toContain('<RooMenuLabel')
+    expect(template).toContain('listeningChoices')
+    expect(template).toContain('otherChoices')
+  })
+
   it('it_truncates_a_long_project_name_with_an_ellipsis', () => {
     const rule = /\.project-name\s*\{([^}]*)\}/.exec(projectMenuSource)?.[1] ?? ''
 

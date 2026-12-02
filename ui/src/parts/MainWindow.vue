@@ -15,6 +15,7 @@ import HistoryView from './HistoryView.vue'
 import SearchView from './SearchView.vue'
 import StatusBanner from './StatusBanner.vue'
 import { orderProjects, visibleProjects } from './projects'
+import { toastToneFor } from './words'
 import type { BridgeItem, SearchFilter } from '../types'
 import type { Item, MainBanner, MainTab, MainToast, Project, RecordingView, SearchHit } from './types'
 
@@ -271,7 +272,7 @@ function onBarPress(event: MouseEvent): void {
               <template #trigger>
                 <RooChip shape="pill" interactive tone="outline" :label="`+${chips.hidden.length}`" :aria-label="`${chips.hidden.length} more projects`" />
               </template>
-              <RooMenuItem v-for="project in chips.hidden" :key="project.id" :hint="project.count > 0 ? String(project.count) : ''" @select="chooseFilter(project.id)">{{ project.name }}</RooMenuItem>
+              <RooMenuItem v-for="project in chips.hidden" :key="project.id" :description="project.folder" :hint="project.count > 0 ? String(project.count) : ''" @select="chooseFilter(project.id)">{{ project.name }}</RooMenuItem>
             </RooMenu>
             <span class="chips-spacer" />
             <RooButton v-if="chosenProject" :variant="showHistory ? 'secondary' : 'ghost'" size="sm" :aria-pressed="showHistory" @click="toggleHistory">History</RooButton>
@@ -378,7 +379,7 @@ function onBarPress(event: MouseEvent): void {
     <RooToast
       v-if="toast"
       class="window-toast"
-      :tone="toast.tone"
+      :tone="toastToneFor(toast.tone)"
       :message="toast.message"
       :undo="toast.undo"
       :action-label="toast.actionLabel ?? ''"
@@ -427,7 +428,7 @@ function onBarPress(event: MouseEvent): void {
 
 .chip-count {
   margin-inline-start: var(--roo-p-space-1);
-  opacity: 0.6;
+  color: var(--roo-muted);
   font-variant-numeric: tabular-nums;
 }
 
