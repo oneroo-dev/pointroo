@@ -75,18 +75,23 @@ enum Builder {
 
     /// With `marks` (the ones drawn near this point), each is painted on top of the cut in gold with its outline.
     static func crop(_ p: PointEvent, frames: [Frame], dir: URL, marks: [Mark] = []) -> String? {
-        guard let name = p.frame, let f = frames.first(where: { $0.file == name }) else { return nil }
-        let r = cropRect(center: CGPoint(x: p.at.x, y: p.at.y), display: f.display.cg)
-        return render(frame: f, rect: r, file: String(format: "crops/%02d.jpg", p.index + 1), dir: dir, point: p, marks: marks)
+        crop(group: [p], frames: frames, dir: dir, marks: marks)
+    }
+
+    /// One crop for a run of rests (or one point): the frame and the file name come from the first point, a cursor ring is drawn for each.
+    static func crop(group: [PointEvent], frames: [Frame], dir: URL, marks: [Mark] = []) -> String? {
+        guard let p = group.first, let name = p.frame, let f = frames.first(where: { $0.file == name }) else { return nil }
+        let r = CropPicking.cropBox(for: group, display: f.display.cg)
+        return render(frame: f, rect: r, file: String(format: "crops/%02d.jpg", p.index + 1), dir: dir, points: group, marks: marks)
     }
 
     /// A crop around a mark that none of its point's crops shows. No cursor ring, only the mark.
     static func crop(_ mark: Mark, frame f: Frame, dir: URL) -> String? {
         let r = markCropRect(around: mark.bounds, display: f.display.cg)
-        return render(frame: f, rect: r, file: String(format: "crops/mark-%02d.jpg", mark.id), dir: dir, point: nil, marks: [mark])
+        return render(frame: f, rect: r, file: String(format: "crops/mark-%02d.jpg", mark.id), dir: dir, points: [], marks: [mark])
     }
 
-    private static func render(frame f: Frame, rect r: CGRect, file: String, dir: URL, point p: PointEvent?, marks: [Mark]) -> String? {
+    private static func render(frame f: Frame, rect r: CGRect, file: String, dir: URL, points: [PointEvent], marks: [Mark]) -> String? {
         guard let img = NSImage(contentsOf: dir.appendingPathComponent(f.file))?.cgImage(forProposedRect: nil, context: nil, hints: nil)
         else { return nil }
         let d = f.display.cg, s = f.scale
@@ -101,19 +106,25 @@ enum Builder {
         ctx.draw(cut, in: CGRect(x: 0, y: 0, width: outW, height: outH))
         // Points to image space (CGContext has a bottom-left origin).
         let toImg = { (x: Double, y: Double) in CGPoint(x: (x - r.minX) * s * k, y: outH - (y - r.minY) * s * k) }
-        if let p {
-            if let ef = p.element?.frame?.cg, ef.width < cw * 0.9 || ef.height < ch * 0.9 {
-                let a = toImg(ef.minX, ef.maxY), b = toImg(ef.maxX, ef.minY)
-                ctx.setStrokeColor(NSColor.systemYellow.withAlphaComponent(0.9).cgColor)
-                ctx.setLineWidth(2 * s * k)
-                ctx.stroke(CGRect(x: a.x, y: a.y, width: b.x - a.x, height: b.y - a.y))
+        if !points.isEmpty {
+            let elementFrames = points.compactMap { $0.element?.frame }
+            if elementFrames.count == points.count, elementFrames.allSatisfy({ $0 == elementFrames[0] }) {
+                let ef = elementFrames[0].cg
+                if ef.width < cw * 0.9 || ef.height < ch * 0.9 {
+                    let a = toImg(ef.minX, ef.maxY), b = toImg(ef.maxX, ef.minY)
+                    ctx.setStrokeColor(NSColor.systemYellow.withAlphaComponent(0.9).cgColor)
+                    ctx.setLineWidth(2 * s * k)
+                    ctx.stroke(CGRect(x: a.x, y: a.y, width: b.x - a.x, height: b.y - a.y))
+                }
             }
-            let c = toImg(p.at.x, p.at.y), rad = 16 * s * k
-            ctx.setStrokeColor(NSColor.systemRed.cgColor)
-            ctx.setLineWidth(3 * s * k)
-            ctx.strokeEllipse(in: CGRect(x: c.x - rad, y: c.y - rad, width: rad * 2, height: rad * 2))
-            ctx.setFillColor(NSColor.systemRed.cgColor)
-            ctx.fillEllipse(in: CGRect(x: c.x - 2 * s * k, y: c.y - 2 * s * k, width: 4 * s * k, height: 4 * s * k))
+            for p in points {
+                let c = toImg(p.at.x, p.at.y), rad = 16 * s * k
+                ctx.setStrokeColor(NSColor.systemRed.cgColor)
+                ctx.setLineWidth(3 * s * k)
+                ctx.strokeEllipse(in: CGRect(x: c.x - rad, y: c.y - rad, width: rad * 2, height: rad * 2))
+                ctx.setFillColor(NSColor.systemRed.cgColor)
+                ctx.fillEllipse(in: CGRect(x: c.x - 2 * s * k, y: c.y - 2 * s * k, width: 4 * s * k, height: 4 * s * k))
+            }
         }
         let shown = marks.filter { $0.overlaps(r) }
         if !shown.isEmpty {
@@ -167,17 +178,20 @@ enum Builder {
     /// True when the crop of the mark's point (if it has one) shows the mark.
     static func isShown(_ mark: Mark, in crop: (point: PointEvent, frame: Frame)?) -> Bool {
         guard let crop else { return false }
-        return mark.overlaps(cropRect(center: CGPoint(x: crop.point.at.x, y: crop.point.at.y), display: crop.frame.display.cg))
+        return mark.overlaps(CropPicking.cropBox(for: [crop.point], display: crop.frame.display.cg))
     }
 
     /// The marks that no crop of their point shows, each with the frame to cut its own crop from.
-    static func lonelyMarks(_ marks: [Mark], events: SessionEvents, crops: [Int: String]) -> [(mark: Mark, frame: Frame)] {
+    /// `groupRects` holds the box of the shared crop for each point that is part of a group (point index to box).
+    static func lonelyMarks(_ marks: [Mark], events: SessionEvents, crops: [Int: String],
+                            groupRects: [Int: CGRect] = [:]) -> [(mark: Mark, frame: Frame)] {
         var out: [(mark: Mark, frame: Frame)] = []
         for mark in marks {
             var own: (point: PointEvent, frame: Frame)?
             if let owner = DrawAttach.pointIndex(for: mark, in: events.points), crops[owner] != nil,
                let name = events.points[owner].frame, let shownFrame = events.frames.first(where: { $0.file == name }) {
                 own = (events.points[owner], shownFrame)
+                if let rect = groupRects[owner], mark.overlaps(rect) { continue }
             }
             if isShown(mark, in: own) { continue }
             if let source = Builder.frame(for: mark, points: events.points, frames: events.frames) { out.append((mark, source)) }
@@ -193,27 +207,65 @@ enum Builder {
         let attached = sents.flatMap(\.points)
         let marks = events.marks ?? []
         let owned = marksByPoint(marks, points: events.points)
-        for i in attached { if let c = crop(events.points[i], frames: events.frames, dir: dir, marks: owned[i] ?? []) { crops[i] = c } }
+        let attachedSet = Set(attached)
+        let keptIndexes = Set(CropPicking.pick(CropPicking.candidates(points: events.points, sentences: sents)).map { $0.point.index })
+        let runs = CropPicking.runs(of: events.points).filter { run in run.count > 1 && run.contains { attachedSet.contains($0.index) } }
+        var groupOf: [Int: [PointEvent]] = [:]
+        for run in runs { for member in run { groupOf[member.index] = run } }
+        var groupRects: [Int: CGRect] = [:]
+        for i in attached where groupOf[i] == nil {
+            if let c = crop(events.points[i], frames: events.frames, dir: dir, marks: owned[i] ?? []) { crops[i] = c }
+        }
+        for run in runs {
+            let runMarks = run.flatMap { owned[$0.index] ?? [] }
+            guard let c = crop(group: run, frames: events.frames, dir: dir, marks: runMarks) else { continue }
+            let display = run[0].frame.flatMap { name in events.frames.first(where: { $0.file == name }) }?.display.cg
+            let box = display.map { CropPicking.cropBox(for: run, display: $0) }
+            for member in run {
+                crops[member.index] = c
+                if let box { groupRects[member.index] = box }
+            }
+        }
         var markCrops: [Int: String] = [:]
-        for lonely in lonelyMarks(marks, events: events, crops: crops) {
+        for lonely in lonelyMarks(marks, events: events, crops: crops, groupRects: groupRects) {
             if let c = crop(lonely.mark, frame: lonely.frame, dir: dir) { markCrops[lonely.mark.id] = c }
         }
 
         let df = DateFormatter(); df.dateFormat = "yyyy-MM-dd HH:mm"
-        let apps = Array(Set(events.points.compactMap { p in p.app.map { "\($0) (\(p.bundleID ?? "?"))" } })).sorted()
+        let apps = Array(Set(events.points.compactMap { p in
+            CropPicking.appName(for: p).map { $0 == p.app ? "\($0) (\(p.bundleID ?? "?"))" : $0 }
+        })).sorted()
         var md = "# Pointroo session \(df.string(from: events.started)) (\(Int(events.duration)) s)\n\n"
         md += "Folder: `\(dir.path)`\n"
         if !apps.isEmpty { md += "Apps pointed at: \(apps.joined(separator: ", "))\n" }
         md += "\nMarkers like [3] show where the cursor rested or clicked while that word was spoken. Coordinates are screen "
         md += "points from the top left of the main display. Crops: red ring is the cursor, yellow box is the element's frame.\n"
+        md += "\n\(CropPicking.picturesNote)\n"
 
         md += "\n## Timeline\n"
+        var listedRuns: Set<Int> = []
         for s in sents {
             md += "\n**[\(clock(s.start))] \"\(marked(s, events.points))\"**\n"
             for i in s.points {
                 let p = events.points[i]
+                if let run = groupOf[i] {
+                    guard listedRuns.insert(run[0].index).inserted else { continue }
+                    let keptMembers = run.filter { keptIndexes.contains($0.index) }
+                    let numbered = keptMembers.isEmpty ? run.filter { attachedSet.contains($0.index) } : keptMembers
+                    let p = run[0]
+                    var line = "- \(CropPicking.markerText(numbered.map { $0.index + 1 })) rested around (\(Int(p.at.x)), \(Int(p.at.y))), \(clock(p.t))"
+                    if let a = CropPicking.appName(for: p) { line += " in \(a)" }
+                    if let w = p.window { line += ", window \"\(w)\"" }
+                    if let u = p.url { line += ", \(u)" }
+                    line += ": \(describe(p))"
+                    md += line + "\n"
+                    md += "  - rests at: \(CropPicking.positionsText(run))\n"
+                    if let path = p.element?.path, !path.isEmpty { md += "  - inside: \(path.suffix(6).joined(separator: " > "))\n" }
+                    if let c = crops[i] { md += "  - crop: `\(dir.appendingPathComponent(c).path)`\n" }
+                    continue
+                }
                 var line = "- [\(i + 1)] \(p.kind) at (\(Int(p.at.x)), \(Int(p.at.y))), \(clock(p.t))"
-                if let a = p.app { line += " in \(a)" }
+                if let a = CropPicking.appName(for: p) { line += " in \(a)" }
                 if let w = p.window { line += ", window \"\(w)\"" }
                 if let u = p.url { line += ", \(u)" }
                 line += ": \(describe(p))"
@@ -227,7 +279,7 @@ enum Builder {
             md += "\n## Points made while silent (probably cursor travel)\n\n"
             for i in loose {
                 let p = events.points[i]
-                md += "- [\(i + 1)] \(clock(p.t)) in \(p.app ?? "?"): \(describe(p))\n"
+                md += "- [\(i + 1)] \(clock(p.t)) in \(CropPicking.appName(for: p) ?? "?"): \(describe(p))\n"
             }
         }
         if !marks.isEmpty {
