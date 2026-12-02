@@ -122,18 +122,18 @@ enum Items {
             lines.append("Said nothing, only pointed.")
         }
         lines += ["", "Pointed at:"]
-        let pointed = sents.isEmpty ? part.points.map(\.index) : sents.flatMap(\.points)
-        var crops: [URL] = [], last: String?
-        for idx in pointed {
-            let p = events.points[idx]
-            guard p.kind == "click" || p.end - p.t >= 0.5 else { continue }
-            let key = [p.element?.role, p.element?.title, p.element?.value, p.element?.identifier].map { $0 ?? "" }.joined(separator: "|")
-            if key == last, p.kind != "click" { continue }
-            last = key
-            lines.append(pointLine(p, dir, &crops))
+        let candidates = sents.isEmpty
+            ? part.points.map { CropPicking.Candidate(point: events.points[$0.index], sentence: 0) }
+            : CropPicking.candidates(points: events.points, sentences: sents)
+        var crops: [URL] = []
+        let runs = CropPicking.runs(of: events.points)
+        for shown in CropPicking.shown(kept: CropPicking.pick(candidates), runs: runs) {
+            lines.append(shown.run.count == 1 ? pointLine(shown.run[0], dir, &crops) : groupLine(shown.run, kept: shown.kept, dir, &crops))
         }
-        if lines.count == 3 { lines.removeLast(2) }
+        let hasPoints = lines.count > 3
+        if !hasPoints { lines.removeLast(2) }
         lines += markLines(part, number: number, events: events, dir: dir, crops: &crops)
+        if hasPoints { lines.insert(CropPicking.picturesNote + "\n", at: 0) }
         let title = part.words.isEmpty ? "Pointed only" : part.words.prefix(12).map(\.text).joined(separator: " ")
         var item = Item(id: "", session: "", n: number, title: title, body: lines.joined(separator: "\n"), crops: crops, status: "open", at: nil)
         item.said = part.words.map(\.text).joined(separator: " ")
@@ -163,10 +163,25 @@ enum Items {
     }
 
     static func pointLine(_ p: PointEvent, _ dir: URL, _ crops: inout [URL]) -> String {
-        var l = "- [\(p.index + 1)] \(p.kind) in \(p.app ?? "?")"
+        var l = "- [\(p.index + 1)] \(p.kind) in \(CropPicking.appName(for: p) ?? "?")"
         if let w = p.window { l += ", window \"\(w)\"" }
         if let u = p.url { l += ", \(u)" }
         l += ": \(Builder.describe(p))\(Element.webText(p.element))"
+        if let path = p.element?.path, !path.isEmpty { l += "; inside \(path.suffix(5).joined(separator: " > "))" }
+        let crop = dir.appendingPathComponent(String(format: "crops/%02d.jpg", p.index + 1))
+        if FileManager.default.fileExists(atPath: crop.path) { l += "; crop `\(crop.path)`"; crops.append(crop) }
+        return l
+    }
+
+    /// One line for a run of rests shown in one picture: the marker numbers of its rests that were kept, where every rest was,
+    /// and the picture (named after the first rest of the run).
+    static func groupLine(_ group: [PointEvent], kept: [PointEvent], _ dir: URL, _ crops: inout [URL]) -> String {
+        let p = group[0]
+        var l = "- \(CropPicking.markerText(kept.map { $0.index + 1 })) rested around (\(Int(p.at.x)), \(Int(p.at.y))) in \(CropPicking.appName(for: p) ?? "?")"
+        if let w = p.window { l += ", window \"\(w)\"" }
+        if let u = p.url { l += ", \(u)" }
+        l += ": \(Builder.describe(p))\(Element.webText(p.element))"
+        l += "; rests at \(CropPicking.positionsText(group))"
         if let path = p.element?.path, !path.isEmpty { l += "; inside \(path.suffix(5).joined(separator: " > "))" }
         let crop = dir.appendingPathComponent(String(format: "crops/%02d.jpg", p.index + 1))
         if FileManager.default.fileExists(atPath: crop.path) { l += "; crop `\(crop.path)`"; crops.append(crop) }

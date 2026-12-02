@@ -28,6 +28,12 @@ struct Main {
             done.wait()
             return
         }
+        // Headless, rebuild only (no transcribing, routing, queue or frame changes): Pointroo --rebuild <session dir>
+        if let i = args.firstIndex(of: "--rebuild"), i + 1 < args.count {
+            let result = Rebuild.run(dir: URL(fileURLWithPath: args[i + 1]))
+            print(result.text)
+            exit(result.code)
+        }
         // Offscreen design check: Pointroo --render-ui <dir>
         if let i = args.firstIndex(of: "--render-ui"), i + 1 < args.count {
             MainActor.assumeIsolated { RenderUI.run(to: URL(fileURLWithPath: args[i + 1])) }
