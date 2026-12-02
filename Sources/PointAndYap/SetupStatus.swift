@@ -23,7 +23,7 @@ struct Hint: Equatable {
     /// macOS 26: the speech model download failed.
     static let speechFailed = Hint(message: "Speech download failed.", tone: "warn", actionLabel: "Retry", action: "retrySpeech")
     /// macOS 14 and 15: there is no on-device speech for the language (nothing downloads there).
-    static let speechNotSetUp = Hint(message: "Speech is not set up for your language.", tone: "warn", actionLabel: "Retry", action: "retrySpeech")
+    static let speechNotSetUp = Hint(message: "No speech for this language yet.", tone: "warn", actionLabel: "Retry", action: "retrySpeech")
 
     /// The toast for a failed speech check, with the words that fit the engine.
     static func speechFailure(olderEngine: Bool) -> Hint {
@@ -31,7 +31,7 @@ struct Hint: Equatable {
     }
 
     static func portMoved(from busy: Int, to port: Int) -> Hint {
-        Hint(message: "Port \(busy) was busy, Pointroo moved to \(port).", tone: "muted")
+        Hint(message: "Port \(busy) was busy, now using \(port).", tone: "muted")
     }
 
     var dictionary: [String: Any] {

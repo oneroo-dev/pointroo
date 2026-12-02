@@ -34,7 +34,7 @@ const description = computed(() => props.banner.description ?? words.value.descr
 <template>
   <RooStateCard
     :layout="banner.kind === 'no-session' ? 'strip' : 'band'"
-    :kind="banner.kind === 'permission' ? 'warn' : banner.kind === 'no-session' ? 'info' : 'error'"
+    :kind="banner.kind === 'permission' ? 'warning' : banner.kind === 'no-session' ? 'info' : 'danger'"
     :title="title"
     :description="description"
   >

@@ -87,6 +87,6 @@ export const wakeItems: Item[] = [
 export const hints: HintView[] = [
   { message: 'Not sent: no Claude session open.', tone: 'warn' },
   { message: 'Speech download failed.', tone: 'warn', actionLabel: 'Retry' },
-  { message: 'Speech is not set up for your language.', tone: 'warn', actionLabel: 'Retry' },
-  { message: 'Port 6742 was busy, Pointroo moved to 6743.', tone: 'muted' },
+  { message: 'No speech for this language yet.', tone: 'warn', actionLabel: 'Retry' },
+  { message: 'Port 6742 was busy, now using 6743.', tone: 'muted' },
 ]

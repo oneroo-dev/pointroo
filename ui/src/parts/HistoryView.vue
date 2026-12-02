@@ -2,8 +2,9 @@
 // The History of one project (F5): what was asked, the agent's note, the commit and branch, and when it was done, newest first,
 // with a search box that narrows the rows by their words. It fills the main area under the project chips.
 import { computed, ref } from 'vue'
-import { RooButton, RooInput, RooTooltip } from '@roo/kit/controls'
+import { RooButton, RooInput } from '@roo/kit/controls'
 import { RooEmpty, RooSkeleton } from '@roo/kit'
+import { RooRecordList, RooRecordMetaItem, RooRecordRow } from '@roo/kit/data'
 import type { BridgeItem } from '../types'
 import { historyRows } from './history'
 
@@ -30,21 +31,16 @@ const countText = computed(() => `${rows.value.length} ${rows.value.length === 1
         <RooButton variant="secondary" size="sm" @click="query = ''">Clear search</RooButton>
       </RooEmpty>
     </div>
-    <ul v-else class="history-list" :aria-label="`History of ${projectName}`">
-      <li v-for="row in rows" :key="row.id" class="history-row">
-        <div class="row-main">
-          <p class="row-asked">{{ row.asked }}</p>
-          <p v-if="row.note !== ''" class="row-note">{{ row.note }}</p>
-          <p v-if="row.commit !== '' || row.branch !== ''" class="row-code">
-            <span v-if="row.commit !== ''" class="commit">{{ row.commit }}</span>
-            <span v-if="row.branch !== ''" class="branch">{{ row.branch }}</span>
-          </p>
-        </div>
-        <RooTooltip :text="row.atText === '' ? 'No date' : row.atText">
-          <span class="row-age">{{ row.age }}</span>
-        </RooTooltip>
-      </li>
-    </ul>
+    <RooRecordList v-else class="history-list" :aria-label="`History of ${projectName}`">
+      <RooRecordRow v-for="row in rows" :key="row.id" :title="row.asked">
+        <template #meta>
+          <RooRecordMetaItem v-if="row.note !== ''" kind="text">{{ row.note }}</RooRecordMetaItem>
+          <RooRecordMetaItem v-if="row.commit !== ''" kind="id">{{ row.commit }}</RooRecordMetaItem>
+          <RooRecordMetaItem v-if="row.branch !== ''" kind="culprit">{{ row.branch }}</RooRecordMetaItem>
+          <RooRecordMetaItem kind="text" :shrink="false" :title="row.atText === '' ? 'No date' : row.atText">{{ row.age }}</RooRecordMetaItem>
+        </template>
+      </RooRecordRow>
+    </RooRecordList>
   </div>
 </template>
 
@@ -91,78 +87,6 @@ const countText = computed(() => `${rows.value.length} ${rows.value.length === 1
 .history-list {
   min-height: 0;
   flex: 1 1 auto;
-  margin: 0;
-  padding: 0;
   overflow-y: auto;
-  list-style: none;
-}
-
-.history-row {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--roo-space-group);
-  padding: var(--roo-space-item) var(--roo-space-group);
-  border-block-start: 1px solid var(--roo-border);
-}
-
-.row-main {
-  display: flex;
-  min-width: 0;
-  flex: 1 1 auto;
-  flex-direction: column;
-  gap: var(--roo-p-space-1);
-}
-
-.row-asked,
-.row-note,
-.row-code {
-  margin: 0;
-}
-
-.row-asked {
-  overflow: hidden;
-  color: var(--roo-text);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.row-note {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  color: var(--roo-muted);
-  font-size: var(--roo-p-size-12);
-}
-
-.row-code {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: var(--roo-space-item);
-  color: var(--roo-muted);
-  font-family: var(--roo-font-mono);
-  font-size: var(--roo-p-size-12);
-}
-
-.commit {
-  flex: none;
-  padding: 0 var(--roo-p-space-1);
-  border: 1px solid var(--roo-border);
-  border-radius: var(--roo-p-radius-medium);
-}
-
-.branch {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.row-age {
-  flex: none;
-  white-space: nowrap;
-  color: var(--roo-muted);
-  font-size: var(--roo-p-size-12);
 }
 </style>

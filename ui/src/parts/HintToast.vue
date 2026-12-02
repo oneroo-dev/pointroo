@@ -3,6 +3,7 @@
 // mockups draw it in place.
 import { RooToast } from '@roo/kit'
 import type { HintView } from './types'
+import { toastToneFor } from './words'
 
 defineProps<{ hint: HintView }>()
 
@@ -10,5 +11,5 @@ const emit = defineEmits<{ action: []; dismiss: [] }>()
 </script>
 
 <template>
-  <RooToast :tone="hint.tone" :message="hint.message" :action-label="hint.actionLabel ?? ''" @action="emit('action')" @dismiss="emit('dismiss')" />
+  <RooToast :tone="toastToneFor(hint.tone)" :message="hint.message" :action-label="hint.actionLabel ?? ''" @action="emit('action')" @dismiss="emit('dismiss')" />
 </template>

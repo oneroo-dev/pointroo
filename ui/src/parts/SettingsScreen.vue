@@ -4,8 +4,9 @@
 // `change` and the store saves it and shows an Undo toast. The values come from the app; a key that is not there yet shows the
 // app's own default. The mockups pass sample values.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { RooButton, RooIconButton, RooSelect, RooSwitch } from '@roo/kit/controls'
-import { RooCollapse, RooIcon, RooSettingRow, RooSettingsGroup, RooStateMark } from '@roo/kit'
+import { RooButton, RooCodeBlock, RooIconButton, RooSection, RooSelect, RooSwitch } from '@roo/kit/controls'
+import { RooPageHeader } from '@roo/kit/navigation'
+import { RooSettingRow, RooSettingsGroup, RooStateMark } from '@roo/kit'
 import type { AutoStartChoiceKey, BridgeAutoRun, BridgeLastAutoRun, PermissionName, SettingKey, SettingValue, SettingsValues } from '../types'
 import { logDescription, logTitle } from '../autoRunLogScope'
 import type { AutoRunLogScope } from '../autoRunLogScope'
@@ -68,7 +69,13 @@ const props = withDefaults(
 
 const logOpen = computed(() => props.logLines !== undefined || props.logLoading)
 const logBox = ref<HTMLElement | null>(null)
-const more = ref(props.moreOpen)
+const logText = computed(() => {
+  if (props.logLines === undefined) return 'Loading...'
+  if (props.logLines.length === 0) return props.logScope === undefined ? 'No runs yet.' : 'No lines for this run.'
+  return props.logLines.join('\n')
+})
+// Undefined lets "More settings" read what it remembered; the mockups pass `moreOpen` to start it open.
+const more = ref<boolean | undefined>(props.moreOpen ? true : undefined)
 const changeOpen = ref(false)
 
 // The newest line is at the bottom, so the box starts scrolled down.
@@ -233,10 +240,12 @@ function onLanguage(value: string | undefined): void {
 <template>
   <div class="screen">
     <div class="inner">
-      <header class="head">
-        <RooIconButton icon="arrow-left" variant="ghost" label="Back" tooltip="Back" shortcut="Esc" @click="emit('back')" />
-        <h2 class="title">Settings</h2>
-      </header>
+      <RooPageHeader>
+        <template #title>
+          <RooIconButton icon="arrow-left" variant="ghost" label="Back" tooltip="Back" shortcut="Esc" @click="emit('back')" />
+          <h1 class="page-title">Settings</h1>
+        </template>
+      </RooPageHeader>
 
       <SetupChecklist v-if="setupRows !== undefined && setupRows.length > 0" :rows="setupRows" @action="(rowId) => emit('setupAction', rowId)" />
 
@@ -313,10 +322,8 @@ function onLanguage(value: string | undefined): void {
           </RooSettingRow>
           <RooSettingRow v-if="logOpen" :label="logTitle(logScope)" :description="logDescription(logScope)" stack>
             <div class="log">
-              <div ref="logBox" class="log-box" tabindex="0" role="log" aria-label="Auto-start log">
-                <span v-if="logLines === undefined" class="log-note">Loading...</span>
-                <span v-else-if="logLines.length === 0" class="log-note">{{ logScope === undefined ? 'No runs yet.' : 'No lines for this run.' }}</span>
-                <div v-for="(line, index) in logLines" v-else :key="index" class="log-line">{{ line }}</div>
+              <div ref="logBox" class="log-scroll" role="log" aria-label="Auto-start log">
+                <RooCodeBlock :code="logText" wrap />
               </div>
               <div class="log-buttons">
                 <RooButton variant="secondary" size="sm" :disabled="logLoading" aria-label="Refresh the log" @click="emit('loadLog')">Refresh</RooButton>
@@ -344,27 +351,19 @@ function onLanguage(value: string | undefined): void {
         </template>
       </RooSettingsGroup>
 
-      <div class="more">
-        <div class="more-toggle">
-          <RooButton variant="ghost" size="sm" flush :aria-expanded="more" @click="more = !more">
-            <template #icon><RooIcon :name="more ? 'chevron-down' : 'chevron'" :size="16" /></template>
-            More settings
-          </RooButton>
-        </div>
-        <RooCollapse v-model:open="more">
-          <RooSettingsGroup>
-            <RooSettingRow v-for="row in moreRows" :key="row.key" :label="row.label" :description="row.description">
-              <RooSwitch :model-value="flagValue(row)" :disabled="loading" :aria-label="row.label" @update:model-value="(value) => onFlag(row, value)" />
-            </RooSettingRow>
-            <RooSettingRow label="Agents server port" description="Change it when another app has 6742.">
-              <RooButton variant="secondary" size="sm" aria-label="Use another port" @click="emit('useAnotherPort')">Change</RooButton>
-            </RooSettingRow>
-            <RooSettingRow label="Updates">
-              <RooButton variant="secondary" size="sm" aria-label="Check for updates" @click="emit('checkUpdates')">Check</RooButton>
-            </RooSettingRow>
-          </RooSettingsGroup>
-        </RooCollapse>
-      </div>
+      <RooSection v-model:open="more" title="More settings" storage-key="more-settings" :default-open="false">
+        <RooSettingsGroup>
+          <RooSettingRow v-for="row in moreRows" :key="row.key" :label="row.label" :description="row.description">
+            <RooSwitch :model-value="flagValue(row)" :disabled="loading" :aria-label="row.label" @update:model-value="(value) => onFlag(row, value)" />
+          </RooSettingRow>
+          <RooSettingRow label="Agents server port" description="Change it when another app has 6742.">
+            <RooButton variant="secondary" size="sm" aria-label="Use another port" @click="emit('useAnotherPort')">Change</RooButton>
+          </RooSettingRow>
+          <RooSettingRow label="Updates">
+            <RooButton variant="secondary" size="sm" aria-label="Check for updates" @click="emit('checkUpdates')">Check</RooButton>
+          </RooSettingRow>
+        </RooSettingsGroup>
+      </RooSection>
     </div>
   </div>
 </template>
@@ -386,16 +385,6 @@ function onLanguage(value: string | undefined): void {
   margin-inline: auto;
 }
 
-.more {
-  display: flex;
-  flex-direction: column;
-  gap: var(--roo-space-item);
-}
-
-.more-toggle {
-  display: flex;
-}
-
 .log {
   display: flex;
   min-width: 0;
@@ -403,41 +392,19 @@ function onLanguage(value: string | undefined): void {
   gap: var(--roo-space-item);
 }
 
-.log-box {
-  box-sizing: border-box;
+.page-title {
+  margin: 0;
+  font-size: var(--roo-type-page-title-size);
+  font-weight: 500;
+}
+
+.log-scroll {
   max-height: 240px;
   overflow: auto;
-  padding: var(--roo-space-item);
-  border: 1px solid var(--roo-border);
-  border-radius: var(--roo-p-radius-medium);
-  background: var(--roo-surface);
-  font-family: var(--roo-font-mono);
-  font-size: var(--roo-p-size-12);
-}
-
-.log-line {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.log-note {
-  color: var(--roo-muted);
 }
 
 .log-buttons {
   display: flex;
   gap: var(--roo-space-item);
-}
-
-.head {
-  display: flex;
-  align-items: center;
-  gap: var(--roo-space-item);
-}
-
-.title {
-  margin: 0;
-  font-size: var(--roo-p-size-15);
-  font-weight: 600;
 }
 </style>

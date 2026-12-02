@@ -3,8 +3,9 @@
 // another one) and when, then Mark done and a "..." menu that holds the rest (copy, the whole recording, show in Finder, Trash). Then the crop as big as the window allows, with
 // small crops to switch, and your words in full. It draws the item it is given and raises an event for every click.
 import { computed, ref, watch } from 'vue'
-import { RooButton, RooIconButton, RooTooltip } from '@roo/kit/controls'
+import { RooButton, RooIconButton, RooSection, RooTooltip } from '@roo/kit/controls'
 import { RooIcon, RooListRow, RooSegmented, RooStateMark } from '@roo/kit'
+import { RooAlert } from '@roo/kit/states'
 import { RooMenu, RooMenuItem, RooMenuSeparator } from '@roo/kit/overlays'
 import type { Item, Project, RecordingView } from './types'
 import { projectIdFor, projectNameFor, tilesFor } from './projects'
@@ -58,7 +59,8 @@ const heroUrl = computed(() => {
   return (props.item.crops[shotIndex.value] ?? props.item.crops[0])?.url
 })
 
-const recordingShown = ref(props.recordingOpen)
+// Undefined lets the section read what it remembered (or its default); the menu and the `recordingOpen` prop set it to true.
+const recordingShown = ref<boolean | undefined>(props.recordingOpen ? true : undefined)
 const enlargedFrame = ref<string | undefined>(undefined)
 const saidPieces = computed(() => markOwnWords(props.recording?.said ?? [], props.item.said))
 const menuOpen = ref(false)
@@ -69,7 +71,7 @@ watch(
   () => {
     shotIndex.value = 0
     side.value = 'now'
-    recordingShown.value = false
+    recordingShown.value = undefined
     enlargedFrame.value = undefined
   },
 )
@@ -77,7 +79,7 @@ watch(
 watch(
   recordingShown,
   (shown) => {
-    if (shown && props.item.session !== undefined) emit('loadRecording', props.item.session)
+    if (shown === true && props.item.session !== undefined) emit('loadRecording', props.item.session)
   },
   { immediate: true },
 )
@@ -140,38 +142,34 @@ function pick(projectId: string): void {
         v-for="(crop, index) in item.crops"
         :key="crop.number"
         class="thumb"
+        :class="{ 'roo-selected-row': index === shotIndex }"
         role="button"
         tabindex="0"
         :aria-label="`Crop ${index + 1}`"
         :aria-pressed="index === shotIndex"
-        :data-on="index === shotIndex ? 'true' : undefined"
         @click="shotIndex = index"
         @keydown.enter.prevent="shotIndex = index"
         @keydown.space.prevent="shotIndex = index"
       >
         <img v-if="crop.url" class="thumb-image" :src="crop.url" alt="" />
+        <span v-else class="thumb-image"></span>
       </span>
     </div>
 
     <p class="said roo-selectable">{{ words === '' ? 'No speech.' : words }}</p>
 
-    <p v-if="item.note" class="note">
-      <span class="note-icon"><RooIcon name="check" :size="16" /></span>
+    <RooAlert v-if="item.note" tone="success">
       <span class="roo-selectable">{{ item.note }}</span>
-    </p>
+    </RooAlert>
 
     <section v-if="notSent" class="send" aria-label="Send to">
       <p class="send-title">Send to</p>
       <ProjectTiles size="large" layout="list" :tiles="choice.tiles" :more-rows="choice.rest" label="Send to" show-keys show-more @pick="pick" />
     </section>
 
-    <section v-if="recordingShown" class="whole" aria-label="The whole recording">
-      <div class="whole-head">
-        <span class="whole-title">The whole recording</span>
-        <span v-if="recording?.summary" class="muted">{{ recording.summary }}</span>
-        <span class="spacer" />
-        <RooButton variant="ghost" size="sm" @click="recordingShown = false">Hide</RooButton>
-      </div>
+    <RooSection v-if="item.session !== undefined" :key="item.id" v-model:open="recordingShown" title="The whole recording" storage-key="whole-recording" :default-open="false">
+      <template v-if="recording?.summary" #meta><span class="muted">{{ recording.summary }}</span></template>
+      <div class="whole-body">
       <p v-if="!recording || recording.state === 'loading'" class="muted">Loading the recording…</p>
       <p v-else-if="recording.state === 'error'" class="muted">{{ recording.message || 'The recording could not be loaded.' }}</p>
       <template v-else>
@@ -182,19 +180,20 @@ function pick(projectId: string): void {
         <div v-if="recording.frames.length > 0" class="frames">
           <img v-if="enlargedFrame" class="frame-big" :src="enlargedFrame" alt="Frame, enlarged. Click to shrink." role="button" tabindex="0" @click="enlargedFrame = undefined" @keydown.enter.prevent="enlargedFrame = undefined" @keydown.space.prevent="enlargedFrame = undefined" />
           <div class="frame-strip">
-            <img
+            <span
               v-for="(frame, index) in recording.frames"
               :key="frame"
-              class="frame"
-              :data-on="frame === enlargedFrame ? 'true' : undefined"
-              :src="frame"
-              :alt="`Frame ${index + 1}. Click to enlarge.`"
+              class="frame-cell"
+              :class="{ 'roo-selected-row': frame === enlargedFrame }"
               role="button"
               tabindex="0"
+              :aria-pressed="frame === enlargedFrame"
               @click="toggleFrame(frame)"
               @keydown.enter.prevent="toggleFrame(frame)"
               @keydown.space.prevent="toggleFrame(frame)"
-            />
+            >
+              <img class="frame" :src="frame" :alt="`Frame ${index + 1}. Click to enlarge.`" />
+            </span>
           </div>
         </div>
         <div v-if="recording.points.length > 0" class="points" aria-label="Points">
@@ -203,7 +202,8 @@ function pick(projectId: string): void {
           </RooListRow>
         </div>
       </template>
-    </section>
+      </div>
+    </RooSection>
   </article>
 </template>
 
@@ -300,57 +300,35 @@ function pick(projectId: string): void {
 
 .thumb {
   display: block;
-  width: 72px;
-  height: 46px;
+  width: 80px;
+  height: 54px;
   flex: none;
   box-sizing: border-box;
-  overflow: hidden;
-  border: 1px solid var(--roo-border);
+  padding: var(--roo-p-space-1);
   border-radius: var(--roo-p-radius-small);
-  background: var(--roo-raised);
   opacity: 0.6;
   cursor: default;
 }
 
-.thumb[data-on] {
-  border-color: var(--roo-accent-ring);
-  outline: 1px solid var(--roo-accent-ring);
+.thumb.roo-selected-row {
   opacity: 1;
-}
-
-.thumb:focus-visible {
-  outline: 2px solid var(--roo-focus);
 }
 
 .thumb-image {
   display: block;
   width: 100%;
   height: 100%;
+  box-sizing: border-box;
+  border: 1px solid var(--roo-border);
+  border-radius: var(--roo-p-radius-small);
+  background: var(--roo-raised);
   object-fit: cover;
 }
 
 .said {
   margin: 0;
-  font-size: var(--roo-p-size-16);
+  font-size: var(--roo-type-content-title-size);
   line-height: 1.5;
-}
-
-.note {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--roo-space-item);
-  margin: 0;
-  padding: var(--roo-space-group);
-  border-radius: var(--roo-p-radius-card);
-  background: var(--roo-ok-bg);
-  font-size: var(--roo-p-size-13);
-  line-height: 1.5;
-}
-
-.note-icon {
-  display: flex;
-  flex: none;
-  color: var(--roo-ok);
 }
 
 .send {
@@ -362,32 +340,18 @@ function pick(projectId: string): void {
 .send-title {
   margin: 0;
   color: var(--roo-muted);
-  font-size: var(--roo-p-size-12);
+  font-size: var(--roo-type-meta-size);
 }
 
-.whole {
+.whole-body {
   display: flex;
   flex-direction: column;
   gap: var(--roo-space-group);
-  padding-block-start: var(--roo-space-group);
-  border-block-start: 1px solid var(--roo-border);
-}
-
-.whole-head {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: var(--roo-space-item);
-}
-
-.whole-title {
-  font-size: var(--roo-p-size-13);
-  font-weight: 600;
 }
 
 .whole-said {
   margin: 0;
-  font-size: var(--roo-p-size-13);
+  font-size: var(--roo-type-body-size);
   line-height: 1.5;
 }
 
@@ -396,7 +360,7 @@ function pick(projectId: string): void {
   margin: 0;
   overflow: hidden;
   color: var(--roo-muted);
-  font-size: var(--roo-p-size-12);
+  font-size: var(--roo-type-meta-size);
   text-overflow: ellipsis;
 }
 
@@ -427,20 +391,22 @@ function pick(projectId: string): void {
   overflow-x: auto;
 }
 
+.frame-cell {
+  display: block;
+  flex: none;
+  padding: var(--roo-p-space-1);
+  border-radius: var(--roo-p-radius-card);
+  cursor: zoom-in;
+}
+
 .frame {
   display: block;
   width: 64px;
   height: 48px;
-  flex: none;
   box-sizing: border-box;
   border: 1px solid var(--roo-border);
-  border-radius: var(--roo-p-radius-card);
-  cursor: zoom-in;
+  border-radius: var(--roo-p-radius-small);
   object-fit: cover;
-}
-
-.frame[data-on] {
-  border-color: var(--roo-accent-ring);
 }
 
 .points {

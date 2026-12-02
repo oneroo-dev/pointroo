@@ -17,6 +17,15 @@ const marks: Record<ItemState, Mark> = {
   processing: { state: 'running', label: 'Working' },
 }
 
+export type ToastTone = 'info' | 'success' | 'warning' | 'danger'
+
+/** The app keeps the tone names it always had (ok, muted, warn); the kit toast takes the status tone names. */
+export function toastToneFor(tone: 'ok' | 'muted' | 'warn'): ToastTone {
+  if (tone === 'ok') return 'success'
+  if (tone === 'warn') return 'warning'
+  return 'info'
+}
+
 export function markFor(item: Item): Mark {
   return marks[item.state]
 }
