@@ -73,6 +73,13 @@ enum Builder {
 
     static let markMargin = 80.0
 
+    /// The cursor ring drawn on a crop: thin and see-through, so the text under it stays readable.
+    static let ringRadius = 12.0
+    static let ringLineWidth = 1.5
+    static let ringAlpha = 0.6
+    static let ringDotSize = 3.0
+    static let ringDotAlpha = 0.8
+
     /// With `marks` (the ones drawn near this point), each is painted on top of the cut in gold with its outline.
     static func crop(_ p: PointEvent, frames: [Frame], dir: URL, marks: [Mark] = []) -> String? {
         crop(group: [p], frames: frames, dir: dir, marks: marks)
@@ -118,12 +125,13 @@ enum Builder {
                 }
             }
             for p in points {
-                let c = toImg(p.at.x, p.at.y), rad = 16 * s * k
-                ctx.setStrokeColor(NSColor.systemRed.cgColor)
-                ctx.setLineWidth(3 * s * k)
+                let c = toImg(p.at.x, p.at.y), rad = ringRadius * s * k
+                ctx.setStrokeColor(NSColor.systemRed.withAlphaComponent(ringAlpha).cgColor)
+                ctx.setLineWidth(ringLineWidth * s * k)
                 ctx.strokeEllipse(in: CGRect(x: c.x - rad, y: c.y - rad, width: rad * 2, height: rad * 2))
-                ctx.setFillColor(NSColor.systemRed.cgColor)
-                ctx.fillEllipse(in: CGRect(x: c.x - 2 * s * k, y: c.y - 2 * s * k, width: 4 * s * k, height: 4 * s * k))
+                ctx.setFillColor(NSColor.systemRed.withAlphaComponent(ringDotAlpha).cgColor)
+                let dot = ringDotSize * s * k
+                ctx.fillEllipse(in: CGRect(x: c.x - dot / 2, y: c.y - dot / 2, width: dot, height: dot))
             }
         }
         let shown = marks.filter { $0.overlaps(r) }
