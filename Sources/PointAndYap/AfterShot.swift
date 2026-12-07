@@ -2,7 +2,8 @@ import AppKit
 import Foundation
 
 /// The "after" picture for the done banner: when an agent finishes an item, one screenshot of the same spot the user pointed at.
-/// It shows the screen as it is now, which may not show the change (another app in front, another Space).
+/// It shows the window of the app that was pointed at, as it is now (other apps in front do not show in it). An app with no matching
+/// window on screen gives no picture, rather than some other app.
 enum AfterShot {
     /// How long the banner waits for the screenshot before it shows without one.
     static let captureTimeout: TimeInterval = 1.5
@@ -43,14 +44,13 @@ enum AfterShot {
         return notice
     }
 
-    /// Takes one screenshot of the display under `point`, crops the same rectangle and writes `after/01.jpg` in the session folder
+    /// Takes one screenshot of the window the user pointed at, crops the same rectangle (kept inside that window) and writes `after/01.jpg` in the session folder
     /// (an item that is done again overwrites it). Nil when Screen Recording is off, the shot fails or takes longer than the timeout.
     static func capture(session dir: URL, point: PointEvent, timeout: TimeInterval = captureTimeout) async -> URL? {
         guard CGPreflightScreenCaptureAccess() else { return nil }
         let temporary = FileManager.default.temporaryDirectory.appendingPathComponent("pointroo-after-\(UUID().uuidString).jpg")
-        let location = CGPoint(x: point.at.x, y: point.at.y)
         let shot = await withTimeout(timeout, cleanup: { try? FileManager.default.removeItem(at: temporary) }) {
-            await Screen.capture(at: location, to: temporary)
+            await Screen.captureWindow(for: point, to: temporary).map { (display: $0.frame, scale: $0.scale) }
         }
         guard let shot else { return nil }
         let target = dir.appendingPathComponent("after/01.jpg")

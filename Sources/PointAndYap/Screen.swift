@@ -33,6 +33,34 @@ enum Screen {
         }
     }
 
+    /// One window of the app that was pointed at, wherever it is stacked (other apps in front do not show in it).
+    /// Nil when no window of that app matches, or the shot fails.
+    static func captureWindow(for point: PointEvent, to url: URL) async -> (frame: CGRect, scale: Double)? {
+        do {
+            let content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
+            let candidates = content.windows.map {
+                WindowChoice.Candidate(id: $0.windowID, app: $0.owningApplication?.applicationName,
+                                       bundleID: $0.owningApplication?.bundleIdentifier, title: $0.title, frame: $0.frame)
+            }
+            guard let id = WindowChoice.pick(from: candidates, for: point),
+                  let window = content.windows.first(where: { $0.windowID == id }) else { return nil }
+            let center = CGPoint(x: window.frame.midX, y: window.frame.midY)
+            let mode = CGDisplayCopyDisplayMode(displayID(at: center))
+            let scale = mode.map { Double($0.pixelWidth) / Double($0.width) } ?? 2
+            let filter = SCContentFilter(desktopIndependentWindow: window)
+            let cfg = SCStreamConfiguration()
+            cfg.width = Int(window.frame.width * scale)
+            cfg.height = Int(window.frame.height * scale)
+            cfg.showsCursor = false
+            let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: cfg)
+            guard write(image, to: url) else { return nil }
+            return (window.frame, scale)
+        } catch {
+            NSLog("pointroo: window screenshot failed: \(error.localizedDescription)")
+            return nil
+        }
+    }
+
     static func write(_ image: CGImage, to url: URL, quality: Double = 0.75) -> Bool {
         let rep = NSBitmapImageRep(cgImage: image)
         guard let data = rep.representation(using: .jpeg, properties: [.compressionFactor: quality]) else { return false }
