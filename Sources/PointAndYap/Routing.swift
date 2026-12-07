@@ -145,7 +145,10 @@ enum Projects {
         func add(name: String, path: String) {
             guard !path.isEmpty, path != "/", !Router.samePath(path, home),
                   !result.contains(where: { Router.samePath($0.path, path) }) else { return }
-            result.append(Project(name: name, path: path))
+            let names = sessionNames(in: path, claude: claude)
+            // A folder whose open sessions all carry one name (a session called "Beeproo" in the steeroo folder) shows that name.
+            let shown = names.count == 1 && Router.compact(names[0]) != Router.compact(name) && owners[name] == nil ? names[0] : name
+            result.append(Project(name: shown, path: path, aliases: names.filter { $0 != shown }))
         }
         for (key, target) in owners.sorted(by: { $0.key < $1.key }) {
             guard let entry = claude.first(where: { $0.hostSessionId == target || $0.sessionId == target }),
@@ -160,6 +163,19 @@ enum Projects {
             if !inside { add(name: URL(fileURLWithPath: folder).lastPathComponent, path: folder) }
         }
         return result
+    }
+
+    /// The distinct names of the open Claude sessions in this folder, only short ones (two words at most): a long title says
+    /// what the session is doing, not what the project is called.
+    static func sessionNames(in path: String, claude: [ClaudeSessionEntry]) -> [String] {
+        var names: [String] = []
+        for entry in claude where entry.cwd.map({ Router.samePath($0, path) }) ?? false {
+            guard let name = entry.name?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty,
+                  name.components(separatedBy: CharacterSet.alphanumerics.inverted).filter({ !$0.isEmpty }).count <= 2,
+                  !names.contains(where: { $0.lowercased() == name.lowercased() }) else { continue }
+            names.append(name)
+        }
+        return names
     }
 
     /// The project's name for an item's path; the folder name when it is not a known project.
@@ -310,9 +326,14 @@ enum Router {
     }
 
     static func screenProject(_ points: [PointEvent], _ projects: [Project]) -> Project? {
+        // The page address says more than the window title ("Tikroo: Beeproo: driving..." is a page of Beeproo), so it votes first.
+        screenProject(points, projects, urlOnly: true) ?? screenProject(points, projects, urlOnly: false)
+    }
+
+    private static func screenProject(_ points: [PointEvent], _ projects: [Project], urlOnly: Bool) -> Project? {
         var votes: [Int: Int] = [:]
         for point in points {
-            var matched = projects.indices.filter { matches(point, projects[$0]) }
+            var matched = projects.indices.filter { matches(point, projects[$0], urlOnly: urlOnly) }
             if let url = point.url, let folder = fileURLPath(url) {
                 // A file inside nested project folders votes only for the deepest folder.
                 let containing = matched.filter { canonical(folder).hasPrefix(canonical(projects[$0].path) + "/") }
@@ -334,7 +355,7 @@ enum Router {
         return point.app == "Claude"
     }
 
-    static func matches(_ point: PointEvent, _ project: Project) -> Bool {
+    static func matches(_ point: PointEvent, _ project: Project, urlOnly: Bool = false) -> Bool {
         let nameTokens = tokens(project.name)
         if let url = point.url {
             if let folder = fileURLPath(url), canonical(folder).hasPrefix(canonical(project.path) + "/") { return true }
@@ -342,9 +363,10 @@ enum Router {
                 let bare = host.split(separator: ":").first.map(String.init) ?? host
                 if project.hosts.contains(where: { $0.contains(":") ? $0.lowercased() == host : $0.lowercased() == bare }) { return true }
                 if containsWords(tokens(bare), nameTokens) { return true }
+                if project.aliases.contains(where: { containsWords(tokens(bare), tokens($0)) }) { return true }
             }
         }
-        if let window = point.window, !window.isEmpty, !isClaudeAppWindow(window), !isClaudeApp(point) {
+        if !urlOnly, let window = point.window, !window.isEmpty, !isClaudeAppWindow(window), !isClaudeApp(point) {
             if containsWords(tokens(window), nameTokens) { return true }
             let lowered = window.lowercased()
             if project.titles.contains(where: { !$0.isEmpty && lowered.contains($0.lowercased()) }) { return true }
