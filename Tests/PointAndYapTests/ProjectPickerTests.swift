@@ -79,13 +79,14 @@ final class ProjectPickerTests: XCTestCase {
         XCTAssertEqual(snapshot.choices.map(\.suggested), [false, false])
     }
 
-    func testOnlyTheFirstNineProjectsAreShown() async throws {
+    func testEveryProjectIsListedAndTheListScrolls() async throws {
         let many = (1...12).map { Project(name: "p\($0)", path: "/work/p\($0)") }
         _ = await openPicker(many)
         let snapshot = try XCTUnwrap(ProjectPicker.snapshot())
-        XCTAssertEqual(snapshot.choices.count, 9)
-        XCTAssertEqual(snapshot.choices.last?.key, 9)
-        XCTAssertNil(ProjectPicker.snapshotProject(path: "/work/p10"))
+        XCTAssertEqual(snapshot.choices.count, 12)
+        XCTAssertNotNil(ProjectPicker.snapshotProject(path: "/work/p12"))
+        // Only the digits 1 to 9 are keys, so the first nine are the ones a key picks.
+        XCTAssertTrue(ProjectPicker.answerKey(keyCode: 18, characters: "9"))
     }
 
     func testCountdownGoesDownAndNeverBelowZero() async throws {

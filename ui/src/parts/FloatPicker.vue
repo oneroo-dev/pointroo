@@ -59,7 +59,7 @@ onBeforeUnmount(() => {
         @keydown.enter.prevent="emit('pick', tile.id)"
       >
         <template #tile><RooLetterTile :name="tile.name" :size="22" /></template>
-        <template #trailing><RooKbd :keys="String(index + 1)" /></template>
+        <template v-if="index < 9" #trailing><RooKbd :keys="String(index + 1)" /></template>
       </RooListRow>
     </div>
     <div class="foot">
@@ -91,6 +91,9 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   gap: var(--roo-p-space-1);
+  /* Nine rows show; more projects scroll. */
+  max-height: 288px;
+  overflow-y: auto;
 }
 
 .foot {
