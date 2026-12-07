@@ -29,7 +29,7 @@ enum ProjectPicker {
     private static var open: (choices: [Project], session: String?, suggested: String?, openedAt: Date)?
 
     static func ask(_ projects: [Project], session: String? = nil, suggested: String? = nil) async -> Project? {
-        let choices = Array(projects.prefix(9))
+        let choices = projects  // all of them: the list scrolls, and only the first nine have a number key
         return await withCheckedContinuation { continuation in
             MainActor.assumeIsolated { show(choices, continuation, session: session, suggested: suggested) }
         }
@@ -94,7 +94,7 @@ enum ProjectPicker {
     private static func makeRealPanel(_ choices: [Project], _ done: @escaping @MainActor (Project?) -> Void) -> PickerHandle {
         if let kitHandle = makeKitPanel?(choices) { return kitHandle }
         let host = NSHostingView(rootView: PickerView(projects: choices, pick: { done($0) }))
-        let height = CGFloat(choices.count) * 34 + 78
+        let height = CGFloat(min(choices.count, 9)) * 34 + 78
         host.frame = NSRect(x: 0, y: 0, width: 340, height: height)
         let picker = PickerPanel(contentRect: host.frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         picker.level = .statusBar
@@ -139,10 +139,12 @@ struct PickerView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("Which project?").font(.geist(13, .semibold)).foregroundStyle(Ink.primary)
-            ForEach(Array(projects.enumerated()), id: \.offset) { index, project in
+            ScrollView {
+              VStack(alignment: .leading, spacing: 6) {
+              ForEach(Array(projects.enumerated()), id: \.offset) { index, project in
                 Button { pick(project) } label: {
                     HStack {
-                        Text("\(index + 1)").font(.geistMono(12)).foregroundStyle(Ink.muted).frame(width: 18)
+                        Text(index < 9 ? "\(index + 1)" : "").font(.geistMono(12)).foregroundStyle(Ink.muted).frame(width: 18)
                         Text(project.name).font(.geist(13)).foregroundStyle(Ink.primary)
                         Spacer()
                     }
@@ -151,7 +153,10 @@ struct PickerView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+              }
+              }
             }
+            .frame(maxHeight: 9 * 34)
             Text("Press a number, or Esc to skip").font(.geist(11)).foregroundStyle(Ink.faint)
         }
         .padding(14)

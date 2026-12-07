@@ -16,3 +16,9 @@ body {
   background: transparent;
   color: var(--roo-text);
 }
+
+/* Long menus (many projects) stop at the screen edge and scroll; the kit's menu panel has no limit of its own. */
+.roo-menu {
+  max-height: var(--reka-dropdown-menu-content-available-height, 70vh);
+  overflow-y: auto;
+}
